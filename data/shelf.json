@@ -1,4 +1,180 @@
 {
   "version": 1,
-  "items": []
+  "items": [
+    {
+      "name": "frontend-design",
+      "source": "anthropics/skills",
+      "skill": "frontend-design",
+      "why": "做出有辨识度的界面设计：美学方向、排版与字体选择，避免模板化观感",
+      "tags": [
+        "设计与前端"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "lemo-opuscar",
+      "source": "lemomo-ai/lemo-opuscar",
+      "skill": "lemo-opuscar",
+      "why": "全代码制作短片，可选用油画厚涂、水彩、浮世绘、卫星简报、产品拆解等风格",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "design-taste-frontend",
+      "source": "leonxlnx/taste-skill",
+      "skill": "design-taste-frontend",
+      "why": "设计、搭建或评审网站与落地页，给出有针对性的美术方向，避免通用的 AI 风格界面",
+      "tags": [
+        "设计与前端"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "hyperframes",
+      "source": "heygen-com/hyperframes",
+      "skill": "hyperframes",
+      "why": "用 HTML 制作、编辑、动画化并渲染视频的入口技能，含渲染约定与各类视频的做法",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "hyperframes-cli",
+      "source": "heygen-com/hyperframes",
+      "skill": "hyperframes-cli",
+      "why": "HyperFrames 命令行：脚手架、检查帧、编辑时间线、预览、渲染、分享与项目历史",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "openmotion",
+      "source": "nexu-io/openmotion",
+      "skill": "openmotion",
+      "why": "用 OpenMotion 制作和编辑视频，或用 OpenGame 做可玩的浏览器游戏",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "openfilm",
+      "source": "openfilm/openfilm",
+      "skill": "openfilm",
+      "why": "把视频当网页来做：动效、动画、宣传片、解说、音乐视频的编辑、剪辑与渲染",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "h3-prompt-writing",
+      "source": "minimax-ai/minimax-h3",
+      "skill": "h3-prompt-writing",
+      "why": "为 MiniMax H3 视频生成模型撰写提示词（文生、图生、首尾帧、参考图等模式）",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "3dviz-pro-max",
+      "source": "viettranx/3dviz-pro-max",
+      "skill": "3dviz-pro-max",
+      "why": "设计并搭建有表现力的 3D 场景、解说与交互模型，含科学可视化与空间谜题",
+      "tags": [
+        "3D 与可视化"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "blender-core",
+      "source": "el4cteo/blender-skills",
+      "skill": "blender-core",
+      "why": "在 Blender 5.2 / 5.3 里通过 MCP 或命令行运行 bpy：检查 .blend、查工具、解决 API 报错、规划完整项目",
+      "tags": [
+        "3D 与可视化"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "cloudflare",
+      "source": "cloudflare/skills",
+      "skill": "cloudflare",
+      "why": "Cloudflare 产品选型与使用：应用、API、AI Agent、存储、网络与安全",
+      "tags": [
+        "云服务与支付"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "stripe-best-practices",
+      "source": "stripe/ai",
+      "skill": "stripe-best-practices",
+      "why": "Stripe 集成实践：测试环境规划、API 选型、Connect、订阅计费、税务与登记",
+      "tags": [
+        "云服务与支付"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "kaggle-cli",
+      "source": "kaggle/kaggle-cli",
+      "skill": "kaggle-cli",
+      "why": "Kaggle 命令行：竞赛、数据集、Notebook、模型、上传、认证与配额等用法与排错",
+      "tags": [
+        "数据与机器学习"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "qwen-image-2-1-prompter",
+      "source": "iamyoki/qwen-image-2.1-skill",
+      "skill": "qwen-image-2-1-prompter",
+      "why": "为阿里 Qwen-Image-2.1 优化、改写和撰写图像生成与编辑的提示词",
+      "tags": [
+        "图像生成"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "prototype",
+      "source": "mattpocock/skills",
+      "skill": "prototype",
+      "why": "用一次性原型验证设计问题：状态模型是否合理、界面该长什么样",
+      "tags": [
+        "设计与前端"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    },
+    {
+      "name": "hyperframes-all",
+      "source": "heygen-com/hyperframes",
+      "why": "heygen-com/hyperframes 整个仓库（18 个技能，含视频模板与工具）",
+      "tags": [
+        "视频与动画"
+      ],
+      "recommended": false,
+      "addedAt": "2026-12-20"
+    }
+  ]
 }

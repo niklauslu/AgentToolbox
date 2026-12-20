@@ -79,9 +79,20 @@ bun features/shelf/shelf.ts remove pdf
 
 只删除清单里的记录，不会卸载已经装到磁盘上的技能；卸载用 `npx -y skills@latest remove <名称>`。
 
+### doc：生成 Markdown 清单
+
+```bash
+bun features/shelf/shelf.ts doc                 # 写到 docs/shelf.md
+bun features/shelf/shelf.ts doc --out /tmp/a.md # 写到指定位置
+```
+
+按条目的第一个标签分类，每类一张表（名称、推荐、来源、仓库内技能、收藏理由、标签），有推荐项时顶部单列一节「推荐」，没有标签的条目归入「未分类」。`add` 和 `remove` 执行后会自动同步 `docs/shelf.md`，不需要手动运行。
+
+Markdown 只是给人看的视图，`data/shelf.json` 是唯一数据源；要调整分类或理由，改 JSON 后重新运行 `doc`，或删除后用 `add` 重新添加。
+
 ## 数据文件
 
-`data/shelf.json` 是唯一数据源，字段说明见根目录 [README](../../README.md#数据文件) 与 [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md#5-数据文件)。只通过脚本修改，不要手工编辑。
+`data/shelf.json` 是唯一数据源，`docs/shelf.md` 是由脚本生成的 Markdown 视图。字段说明见根目录 [README](../../README.md#数据文件) 与 [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md#6-数据文件)。只通过脚本修改，不要手工编辑。
 
 ## 输出与退出码
 

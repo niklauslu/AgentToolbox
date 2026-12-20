@@ -13,7 +13,8 @@
 AgentToolbox/
 ├── README.md                  本文件：仓库说明、内容索引、用法
 ├── docs/
-│   └── CONVENTIONS.md         仓库约定：skill 怎么写、脚本用什么语言、数据怎么存
+│   ├── CONVENTIONS.md         仓库约定：skill 怎么写、脚本用什么语言、数据怎么存
+│   └── shelf.md               技能收藏清单（Markdown 视图，由脚本生成）
 ├── data/
 │   └── shelf.json             技能收藏清单（唯一数据源）
 ├── features/                  工具箱功能（脚本 + 文档，不是 skill）
@@ -64,13 +65,14 @@ bun features/shelf/shelf.ts list
 bun features/shelf/shelf.ts add anthropics/skills --skill pdf --why "处理 PDF 文档" --tag 文档 --recommended
 bun features/shelf/shelf.ts install pdf
 bun features/shelf/shelf.ts install --recommended
+bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 ```
 
 完整命令见 [features/shelf/README.md](features/shelf/README.md)。
 
 ## 数据文件
 
-`data/shelf.json` 是收藏清单的唯一数据源，只通过 `shelf.ts` 修改：
+`data/shelf.json` 是收藏清单的唯一数据源，只通过 `shelf.ts` 修改；`docs/shelf.md` 是它按分类生成的 Markdown 视图，方便人直接阅读，`add`、`remove` 后自动同步。分类取条目的第一个标签，没有标签的归入「未分类」。
 
 ```json
 {

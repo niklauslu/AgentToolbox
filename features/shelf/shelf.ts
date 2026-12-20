@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,6 +44,7 @@ const USAGE = `用法：shelf.ts <命令> [选项]
   install --recommended [--project] [--agent <列表>]  安装所有推荐项
       --agent <列表>    指定 Agent，逗号分隔（如 claude-code,cursor；'*' 表示全部已知 Agent）
   remove <名称>                                   从清单删除（不卸载已装到磁盘的技能）
+  doc [--out <路径>]                              生成 Markdown 清单（默认 docs/shelf.md，按第一个标签分类）
 
 退出码：0 成功；1 失败；2 参数错误`;
 
@@ -71,6 +72,86 @@ function load(): ShelfFile {
 
 function save(data: ShelfFile): void {
   writeFileSync(shelfFile, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+}
+
+function mdCell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+}
+
+function mdTable(lines: string[], items: ShelfItem[]): void {
+  lines.push("| 名称 | 推荐 | 来源 | 仓库内技能 | 收藏理由 | 标签 |");
+  lines.push("|---|---|---|---|---|---|");
+  for (const item of items) {
+    const cells = [
+      `\`${item.name}\``,
+      item.recommended ? "是" : "—",
+      `\`${item.source}\``,
+      item.skill ? `\`${item.skill}\`` : "整个仓库",
+      mdCell(item.why || "—"),
+      item.tags.length ? item.tags.join("、") : "—",
+    ];
+    lines.push(`| ${cells.join(" | ")} |`);
+  }
+}
+
+/** 生成 Markdown 清单：按第一个标签分类；有推荐项时顶部单列一节 */
+function renderDoc(items: ShelfItem[]): { text: string; categories: number } {
+  const groups = new Map<string, ShelfItem[]>();
+  for (const item of items) {
+    const category = item.tags[0] ?? "未分类";
+    const list = groups.get(category);
+    if (list) list.push(item);
+    else groups.set(category, [item]);
+  }
+  const lines: string[] = [
+    "# 技能收藏清单",
+    "",
+    "> 本文件由 `bun features/shelf/shelf.ts doc` 从 `data/shelf.json` 生成，不要手工编辑。",
+    "",
+  ];
+  const recommended = items.filter((i) => i.recommended);
+  if (!items.length) {
+    lines.push("暂无收藏。", "");
+    return { text: lines.join("\n"), categories: 0 };
+  }
+  lines.push(`共 ${items.length} 条收藏，${recommended.length} 条推荐，${groups.size} 个分类。`, "");
+  if (recommended.length) {
+    lines.push("## 推荐", "");
+    mdTable(lines, recommended);
+    lines.push("");
+  }
+  for (const [category, list] of groups) {
+    lines.push(`## ${category}（${list.length}）`, "");
+    mdTable(
+      lines,
+      [...list].sort((a, b) => a.name.localeCompare(b.name)),
+    );
+    lines.push("");
+  }
+  return { text: lines.join("\n"), categories: groups.size };
+}
+
+function writeDoc(outPath?: string): { file: string; categories: number; count: number } {
+  const target = outPath ? path.resolve(outPath) : path.join(repoRoot, "docs", "shelf.md");
+  const items = load().items;
+  const { text, categories } = renderDoc(items);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, text, "utf8");
+  return { file: target, categories, count: items.length };
+}
+
+function cmdDoc(rest: string[]): void {
+  let outPath: string | undefined;
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    if (arg === "--out") {
+      outPath = rest[(i += 1)];
+      if (!outPath) usageError("--out 需要一个路径");
+    } else if (arg.startsWith("--")) usageError(`不认识的参数：${arg}`);
+    else usageError(`多余的参数：${arg}`);
+  }
+  const r = writeDoc(outPath);
+  console.log(`已生成 ${path.relative(repoRoot, r.file)}（${r.count} 条，${r.categories} 个分类）`);
 }
 
 function today(): string {
@@ -184,7 +265,9 @@ function cmdAdd(rest: string[]): void {
   };
   data.items.push(item);
   save(data);
+  const doc = writeDoc();
   console.log(`已添加：${label(item).trim()}`);
+  console.log(`已同步 ${path.relative(repoRoot, doc.file)}`);
 }
 
 function runSkillsAdd(item: ShelfItem, project: boolean, agent?: string): number {
@@ -256,7 +339,9 @@ function cmdRemove(rest: string[]): void {
   data.items = data.items.filter((i) => i.name !== name);
   if (data.items.length === before) fail(`收藏里没有：${name}`);
   save(data);
+  const doc = writeDoc();
   console.log(`已从清单删除：${name}（已装到磁盘的技能不受影响，卸载请用 npx skills remove）`);
+  console.log(`已同步 ${path.relative(repoRoot, doc.file)}`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -280,6 +365,9 @@ switch (command) {
     break;
   case "remove":
     cmdRemove(rest);
+    break;
+  case "doc":
+    cmdDoc(rest);
     break;
   default:
     usageError(`不认识的命令：${command}`);
