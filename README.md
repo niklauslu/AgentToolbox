@@ -118,5 +118,6 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 
 ## 规划
 
+- 开源：后续开源到 GitHub；开源后本仓库地址作为唯一入口，原 easy-creation-hub 里的工具箱废弃说明直接链接到这里。
 - 语音工具：为选定的开源本地语音项目编写使用指导，按内容性质放进 `skills/` 或 `features/`。
 - 更多内容按需增加，各自独立目录，互不影响。
