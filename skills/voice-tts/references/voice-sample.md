@@ -26,7 +26,7 @@
 | 生成很慢但能出结果 | 正常现象：`moss`、`voxcpm` 的 RTF 约 1，7 秒音频等 8–10 秒；`zonos` 最快 |
 | 声音不像或音色漂移 | 检查参考音频是否干净；用 `moss` 或 `voxcpm` 克隆；长文分段时固定参考音频 |
 | 某个字读错 | 换同义词重生成；`moss` 用拼音混写；生成后 `verify` 回听 |
-| 想清理磁盘 | 模型缓存在 `~/.cache/huggingface/hub/models--*`，删除不再用的目录；先向用户确认 |
+| 想清理磁盘 | 模型在 `$VOICE_HOME/models/models--*`（默认 `~/voice_tools/models`），删除不再用的目录；先向用户确认 |
 
 ## 语言代码（`verify --lang`）
 
@@ -34,6 +34,6 @@
 
 ## 目录与缓存
 
-- `VOICE_HOME` 默认 `~/CODE/voice`：放虚拟环境 `.venv` 和默认输出 `out/`，可用环境变量覆盖。
-- 模型权重缓存在 `~/.cache/huggingface/hub`，不同 `VOICE_HOME` 共用。
+- `VOICE_HOME` 默认 `~/voice_tools`，可用环境变量整体改到别处。其下：`.venv/` 虚拟环境、`models/` 模型权重、`out/` 默认输出。
+- 模型权重放在 `$VOICE_HOME/models/models--<组织>--<模型>`，由脚本设置 `HF_HUB_CACHE` 指过去，不使用 `~/.cache/huggingface/hub`；删模型直接删对应的 `models--*` 目录。
 - 首次用某模型会下载：`moss` 约 10.3 GB、`voxcpm` 约 3.2 GB、`zonos` 约 1.3 GB、`moss-nano` 约 0.37 GB；`verify` 首次还需下载 Whisper 约 1.5 GB。

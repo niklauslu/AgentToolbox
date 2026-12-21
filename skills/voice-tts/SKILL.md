@@ -12,14 +12,14 @@ agent_created: true
 
 以下命令都在本 skill 目录（仓库里是 `skills/voice-tts/`）下执行。环境准备分「检测 → 装依赖 → 装模型」三步，凡是要写用户机器、联网下载的操作，先向用户说明并征得同意。
 
-1. **检测**：运行 `status`，一次看完平台、`uv`、`ffmpeg`、虚拟环境与 `mlx-audio` 版本、磁盘可用空间、模型缓存目录以及每个模型是否已下载：
+1. **检测**：运行 `status`，一次看完平台、`uv`、`ffmpeg`、虚拟环境与 `mlx-audio` 版本、磁盘可用空间、模型目录与输出目录以及每个模型是否已下载：
 
    ```bash
    bun scripts/voice.ts status
    ```
 
 2. **装系统依赖**：只在 Apple Silicon Mac 上可用。`status` 显示 `uv` 或 `ffmpeg` 未安装时，按 env-check skill 的修复命令安装（`brew install uv`、`brew install ffmpeg`）；脚本本身需要 `bun`。
-3. **装推理环境**：`status` 显示虚拟环境未创建时运行 `setup`，在 `~/CODE/voice/.venv` 创建 Python 3.12 虚拟环境并安装 `mlx-audio`（约 480 MB）：
+3. **装推理环境**：`status` 显示虚拟环境未创建时运行 `setup`，在 `~/voice_tools/.venv` 创建 Python 3.12 虚拟环境并安装 `mlx-audio`（约 480 MB）：
 
    ```bash
    bun scripts/voice.ts setup
@@ -29,30 +29,34 @@ agent_created: true
 
 文件都在哪：
 
+所有文件都在 `~/voice_tools` 下（环境变量 `VOICE_HOME` 可整体改到别处）：
+
 | 内容 | 路径 |
 |---|---|
-| 虚拟环境（`mlx-audio` 和 Python 依赖） | `~/CODE/voice/.venv`（`VOICE_HOME` 默认 `~/CODE/voice`，可用环境变量覆盖） |
-| 模型权重（Hugging Face 缓存） | `~/.cache/huggingface/hub/models--<组织>--<模型>`，所有 `VOICE_HOME` 共用 |
-| 默认输出音频 | `~/CODE/voice/out/`（`--out` 可指定别处） |
+| 虚拟环境（`mlx-audio` 和 Python 依赖） | `$VOICE_HOME/.venv` |
+| 模型权重 | `$VOICE_HOME/models/models--<组织>--<模型>`（脚本通过 `HF_HUB_CACHE` 指到这里，不用 `~/.cache/huggingface`） |
+| 默认输出音频 | `$VOICE_HOME/out/`（`--out` 可指定别处） |
 | `uv` 包缓存 | `~/.cache/uv`，各项目共用，可删但下次会重新下载 |
+
+`VOICE_HOME` 默认 `~/voice_tools`。删模型就是删 `$VOICE_HOME/models/` 下对应的 `models--*` 目录。
 
 ## 用法一：直接生成语音（不需要参考音频）
 
 只给文字，模型用自己的默认音色或内置音色：
 
 ```bash
-# 默认音色
-bun scripts/voice.ts gen --model zonos --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+# 默认音色（不写 --out 时输出到 ~/voice_tools/out/voice-<时间>.wav）
+bun scripts/voice.ts gen --model zonos --text "大家好，欢迎收听今天的口播。"
 
 # zonos 选内置音色：先列出音色，中文有 meilin（女）、haoran（男）
 bun scripts/voice.ts voices
-bun scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+bun scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
 
 # voxcpm 用文字描述音色或风格
-bun scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声，语速稍慢" --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+bun scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声，语速稍慢" --text "大家好，欢迎收听今天的口播。"
 
-# 长文稿从文件读入，moss 可指定语言
-bun scripts/voice.ts gen --model moss --text-file script.txt --lang Chinese --out out/episode.wav
+# 长文稿从文件读入，moss 可指定语言，--out 指定输出文件
+bun scripts/voice.ts gen --model moss --text-file script.txt --lang Chinese --out ~/voice_tools/out/episode.wav
 ```
 
 ## 用法二：克隆音色（给参考音频）
@@ -60,10 +64,10 @@ bun scripts/voice.ts gen --model moss --text-file script.txt --lang Chinese --ou
 加 `--ref <音频>` 即可，参考音频 10–30 秒干净人声；`moss-nano` 只支持克隆，必须给 `--ref`：
 
 ```bash
-bun scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out out/episode.wav
-bun scripts/voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
-bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
-bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
+bun scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
+bun scripts/voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav
+bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~/voice-sample.wav
+bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --ref ~/voice-sample.wav
 ```
 
 ## 回听校验
@@ -71,7 +75,7 @@ bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --r
 交付前用 Whisper 转写生成的音频，和原稿对照是否念错：
 
 ```bash
-bun scripts/voice.ts verify --audio out/episode.wav --lang zh
+bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 ```
 
 ## 选模型
@@ -89,7 +93,7 @@ bun scripts/voice.ts verify --audio out/episode.wav --lang zh
 
 - `--model`：必填，`moss` / `voxcpm` / `zonos` / `moss-nano`。
 - `--text` 与 `--text-file`：二选一，UTF-8 文本。
-- `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/CODE/voice`）。
+- `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/voice_tools`）。
 - `--ref`：参考音频（克隆用）。
 - `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
 - `--lang`：MOSS 的语言，默认 `Chinese`；`--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
@@ -99,7 +103,7 @@ bun scripts/voice.ts verify --audio out/episode.wav --lang zh
 
 ## 规则
 
-- 执行 `setup`、首次下载模型权重、清理缓存前先向用户说明并征得同意；不要删除 `~/.cache/huggingface` 下的目录，除非用户确认。
+- 执行 `setup`、首次下载模型权重、删除 `$VOICE_HOME/models/` 下任何目录前先向用户说明并征得同意。
 - 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
 - 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。

@@ -70,10 +70,10 @@ bun skills/voice-tts/scripts/voice.ts status                                    
 bun skills/voice-tts/scripts/voice.ts setup                                      # 首次创建虚拟环境并安装 mlx-audio
 bun skills/voice-tts/scripts/voice.ts models                                     # 列出模型
 bun skills/voice-tts/scripts/voice.ts voices                                     # ZONOS3 内置音色
-bun skills/voice-tts/scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
-bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声" --text "大家好。" --out out/demo.wav
-bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out out/episode.wav
-bun skills/voice-tts/scripts/voice.ts verify --audio out/episode.wav --lang zh     # Whisper 回听校验
+bun skills/voice-tts/scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声" --text "大家好。"
+bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
+bun skills/voice-tts/scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh     # Whisper 回听校验
 ```
 
 完整说明见 [skills/voice-tts/SKILL.md](skills/voice-tts/SKILL.md)。
@@ -137,7 +137,7 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 - `env-check` 的脚本：macOS / Linux，bash 3.2 及以上，只用系统自带命令。
 - 其余脚本：TypeScript，用 Bun 运行（Node.js 22.18 及以上也可直接运行），无第三方依赖。
 - 安装技能需要 `npx`（随 Node.js 安装）和 `git`。
-- `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；Python 虚拟环境与推理依赖由 `setup` 装在 `~/CODE/voice`（可用环境变量 `VOICE_HOME` 覆盖），模型权重缓存在 `~/.cache/huggingface/hub`。
+- `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；所有文件放在 `~/voice_tools`（可用环境变量 `VOICE_HOME` 覆盖）：`.venv` 虚拟环境、`models` 模型权重、`out` 默认输出。
 
 ## 规划
 

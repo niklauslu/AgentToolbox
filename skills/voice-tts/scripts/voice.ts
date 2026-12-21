@@ -2,7 +2,7 @@
 /**
  * 本地文本转语音与声音克隆：管理环境、模型，调用 mlx-audio 生成口播音频。
  * 运行：bun skills/voice-tts/scripts/voice.ts <命令> [选项]
- * 环境：VOICE_HOME 默认 ~/CODE/voice（虚拟环境与默认输出目录），可用环境变量覆盖。
+ * 环境：VOICE_HOME 默认 ~/voice_tools，其下 .venv 虚拟环境、models 模型权重、out 输出音频，可用环境变量覆盖。
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -11,8 +11,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "CODE", "voice");
+const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "voice_tools");
 const venvPython = path.join(voiceHome, ".venv", "bin", "python");
+const modelsDir = path.join(voiceHome, "models");
+const outDir = path.join(voiceHome, "out");
+// 让 mlx-audio 和 huggingface_hub 把权重下载到 modelsDir，而不是默认的 ~/.cache/huggingface/hub
+const hfEnv = { ...process.env, HF_HUB_CACHE: modelsDir };
 const ttsPy = path.join(scriptDir, "tts.py");
 const ASR_MODEL = "mlx-community/whisper-large-v3-turbo-asr-fp16";
 
@@ -130,9 +134,14 @@ function str(flags: Record<string, string | boolean>, key: string): string | und
   return typeof v === "string" ? v : undefined;
 }
 
-function run(cmd: string, args: string[], opts: { cwd?: string; quiet?: boolean } = {}) {
+function run(
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string; quiet?: boolean; env?: NodeJS.ProcessEnv } = {},
+) {
   const r = spawnSync(cmd, args, {
     cwd: opts.cwd,
+    env: opts.env,
     encoding: "utf8",
     stdio: opts.quiet ? ["ignore", "pipe", "pipe"] : ["inherit", "pipe", "pipe"],
   });
@@ -174,7 +183,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
   const existing = existsSync(voiceHome) ? voiceHome : os.homedir();
   const df = run("df", ["-h", existing], { quiet: true });
   const diskFree = df.status === 0 ? df.stdout.trim().split("\n").pop()?.split(/\s+/)[3] ?? null : null;
-  const cacheRoot = path.join(os.homedir(), ".cache", "huggingface", "hub");
+  const cacheRoot = modelsDir;
   const cached = CACHE_REPOS.map((repo) => {
     const dir = path.join(cacheRoot, `models--${repo.replace("/", "--")}`);
     if (!existsSync(dir)) return { repo, size: null };
@@ -192,6 +201,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
     mlxAudio,
     diskFree,
     cacheRoot,
+    outDir,
     cached,
   };
   if (flags.json) {
@@ -204,7 +214,8 @@ function cmdStatus(flags: Record<string, string | boolean>) {
   console.log(`ffmpeg: ${info.ffmpeg ?? "未安装"}`);
   console.log(`虚拟环境: ${info.venv ? `已就绪（mlx-audio ${info.mlxAudio ?? "?"}）` : "未创建，运行 setup"}`);
   console.log(`磁盘可用: ${info.diskFree ?? "?"}`);
-  console.log(`模型缓存目录: ${info.cacheRoot}`);
+  console.log(`模型目录: ${info.cacheRoot}`);
+  console.log(`输出目录: ${info.outDir}`);
   for (const c of info.cached) {
     console.log(`  ${c.size ? c.size.padStart(6) : "未下载".padStart(6)}  ${c.repo}`);
   }
@@ -241,7 +252,7 @@ function cmdVoices(flags: Record<string, string | boolean>) {
   ensureVenv();
   const code =
     "from mlx_audio.tts import load; m = load('mlx-community/ZONOS3-Mini'); v = m.voices; names = sorted(v.keys()) if hasattr(v, 'keys') else sorted(str(x) for x in v); print(' '.join(names))";
-  const r = run(venvPython, ["-c", code], { quiet: true });
+  const r = run(venvPython, ["-c", code], { quiet: true, env: hfEnv });
   if (r.status !== 0) {
     throw new Error(`读取音色失败：${(r.stderr || "").trim().split("\n").pop()}`);
   }
@@ -288,8 +299,9 @@ function cmdGen(flags: Record<string, string | boolean>) {
   const instruct = str(flags, "instruct");
   if (instruct && model.alias !== "voxcpm") throw new UsageError("--instruct 只对 voxcpm 有效");
 
-  const out = path.resolve(str(flags, "out") ?? path.join(voiceHome, "out", `voice-${timestamp()}.wav`));
+  const out = path.resolve(str(flags, "out") ?? path.join(outDir, `voice-${timestamp()}.wav`));
   mkdirSync(path.dirname(out), { recursive: true });
+  mkdirSync(modelsDir, { recursive: true });
 
   const args = [ttsPy, "--model", model.id, "--text", content, "--out", out];
   if (ref) args.push("--ref", path.resolve(ref));
@@ -300,7 +312,8 @@ function cmdGen(flags: Record<string, string | boolean>) {
   if (str(flags, "chunk-chars")) args.push("--chunk-chars", str(flags, "chunk-chars")!);
   if (flags.json) args.push("--json");
 
-  const r = spawnSync(venvPython, args, { stdio: "inherit" });
+  mkdirSync(modelsDir, { recursive: true });
+  const r = spawnSync(venvPython, args, { stdio: "inherit", env: hfEnv });
   if (r.status !== 0) {
     throw new Error(`生成失败（退出码 ${r.status ?? "未知"}）。首次使用某模型需要先下载权重，注意看上面的下载或网络报错。`);
   }
@@ -332,7 +345,7 @@ function cmdVerify(flags: Record<string, string | boolean>) {
         "--language",
         lang,
       ],
-      { quiet: true },
+      { quiet: true, env: hfEnv },
     );
     const txtPath = `${outBase}.txt`;
     if (r.status !== 0 || !existsSync(txtPath)) {
