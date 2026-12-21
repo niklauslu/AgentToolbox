@@ -20,6 +20,7 @@ const samplesFile = path.join(voiceHome, "samples.json");
 // 让 mlx-audio 和 huggingface_hub 把权重下载到 modelsDir，而不是默认的 ~/.cache/huggingface/hub
 const hfEnv = { ...process.env, HF_HUB_CACHE: modelsDir };
 const ttsPy = path.join(scriptDir, "tts.py");
+const subtitlePy = path.join(scriptDir, "subtitle.py");
 const ASR_MODEL = "mlx-community/whisper-large-v3-turbo-asr-fp16";
 
 const MODELS = [
@@ -78,6 +79,7 @@ const USAGE = `用法：bun voice.ts <命令> [选项]
   samples                     列出已管理的声音样本（voice-studio 录制/上传）
   gen --model <名称> ...      合成语音（见下）
   verify --audio <文件>       用 Whisper 回听生成结果，检查是否念对
+  subtitle --audio <文件>     用 Whisper 识别音频/视频，生成带时间轴的字幕（srt/vtt 等）
 
 gen 选项：
   --model <名称>              必填：moss | voxcpm | zonos | moss-nano
@@ -98,6 +100,16 @@ verify 选项：
   --lang <代码>               默认 zh
   --json                      输出 JSON
 
+subtitle 选项：
+  --audio <文件>              必填：音频或视频（mp4、mov、mp3、wav 等 ffmpeg 能读的格式）
+  --out <路径>                输出路径基名，默认与输入同目录同名
+  --format <格式>             srt（默认）、vtt、txt、json，可逗号组合，如 srt,vtt
+  --lang <代码>               语言代码（zh、en、ja、ko 等），省略自动识别
+  --max-chars <数字>          单条字幕最多字数，默认中文 18、其他 42
+  --max-duration <秒>         单条字幕最长秒数，默认 6
+  --prompt <文字>             提示词：写上专有名词、品牌名等，帮助识别写对
+  --json                      输出 JSON（含每条字幕的时间与文字）
+
 示例：
   bun voice.ts status
   bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
@@ -106,6 +118,8 @@ verify 选项：
   bun voice.ts samples
   bun voice.ts gen --model moss --text-file script.txt --sample 口播-日常
   bun voice.ts verify --audio ~/out.wav --lang zh
+  bun voice.ts subtitle --audio episode.wav --lang zh
+  bun voice.ts subtitle --audio video.mp4 --format srt,vtt --out video
 `;
 
 class UsageError extends Error {}
@@ -431,6 +445,70 @@ function cmdVerify(flags: Record<string, string | boolean>) {
   }
 }
 
+function cmdSubtitle(flags: Record<string, string | boolean>) {
+  ensureAppleSilicon();
+  ensureVenv();
+  const audio = str(flags, "audio");
+  if (!audio) throw new UsageError("subtitle 需要 --audio <音频或视频文件>");
+  if (!existsSync(audio)) throw new UsageError(`找不到文件：${audio}`);
+  const formatList = (str(flags, "format") ?? "srt")
+    .toLowerCase()
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowed = ["srt", "vtt", "txt", "json"];
+  for (const f of formatList) {
+    if (!allowed.includes(f)) throw new UsageError(`未知字幕格式：${f}。可选：${allowed.join("、")}`);
+  }
+  if (formatList.length === 0) throw new UsageError("--format 不能为空");
+  for (const [key, label] of [
+    ["max-chars", "单条字幕最多字数"],
+    ["max-duration", "单条字幕最长秒数"],
+  ] as const) {
+    const v = str(flags, key);
+    if (v !== undefined && !(Number(v) > 0)) throw new UsageError(`${label}（--${key}）必须是正数：${v}`);
+  }
+
+  const inputAbs = path.resolve(audio);
+  let outBase: string;
+  const outFlag = str(flags, "out");
+  if (outFlag) {
+    outBase = path.resolve(outFlag);
+    const ext = path.extname(outBase).toLowerCase();
+    if ([".srt", ".vtt", ".txt", ".json"].includes(ext)) outBase = outBase.slice(0, -ext.length);
+  } else {
+    const parsed = path.parse(inputAbs);
+    outBase = path.join(parsed.dir, parsed.name);
+  }
+  mkdirSync(path.dirname(outBase), { recursive: true });
+  mkdirSync(modelsDir, { recursive: true });
+
+  // 任意音频/视频先用 ffmpeg 抽成 16kHz 单声道 wav，再交给 Whisper
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "voice-subtitle-"));
+  const wav = path.join(tmpDir, "audio.wav");
+  try {
+    const ff = run(
+      "ffmpeg",
+      ["-y", "-hide_banner", "-loglevel", "error", "-i", inputAbs, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav],
+      { quiet: true },
+    );
+    if (ff.status !== 0) {
+      const detail = (ff.stderr || "").trim().split("\n").slice(-2).join(" ");
+      throw new Error(`无法从文件提取音频：${detail || "格式不支持"}`);
+    }
+    const args = [subtitlePy, "--model", ASR_MODEL, "--audio", wav, "--out", outBase, "--formats", formatList.join(",")];
+    if (str(flags, "lang")) args.push("--lang", str(flags, "lang")!);
+    if (str(flags, "max-chars")) args.push("--max-chars", str(flags, "max-chars")!);
+    if (str(flags, "max-duration")) args.push("--max-duration", str(flags, "max-duration")!);
+    if (str(flags, "prompt")) args.push("--prompt", str(flags, "prompt")!);
+    if (flags.json) args.push("--json");
+    const r = spawnSync(venvPython, args, { stdio: "inherit", env: hfEnv });
+    if (r.status !== 0) throw new Error(`字幕生成失败（退出码 ${r.status ?? "未知"}）。`);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const argv = process.argv.slice(2);
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
@@ -458,6 +536,8 @@ function main() {
       return cmdGen(flags);
     case "verify":
       return cmdVerify(flags);
+    case "subtitle":
+      return cmdSubtitle(flags);
     default:
       throw new UsageError(`未知命令：${command}`);
   }

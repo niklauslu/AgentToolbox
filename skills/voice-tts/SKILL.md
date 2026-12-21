@@ -1,6 +1,6 @@
 ---
 name: voice-tts
-description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 20–43 种语言，并可用 Whisper 回听校验有没有念错。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对时使用。
+description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 20–43 种语言，并可用 Whisper 回听校验有没有念错、把音频或视频识别成带时间轴的字幕（SRT/VTT）。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对、生成字幕、字幕文件、SRT、VTT、时间轴、视频字幕、语音转文字、转写、听写时使用。
 agent_created: true
 ---
 
@@ -86,6 +86,23 @@ bun scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日
 bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 ```
 
+## 音频转字幕（带时间轴）
+
+把音频或视频里的人声识别成带时间轴的字幕，可导入剪映、Premiere、Final Cut 等剪辑软件：
+
+```bash
+# 默认输出与输入同目录同名的 .srt
+bun scripts/voice.ts subtitle --audio ~/voice_tools/out/episode.wav --lang zh
+
+# 视频文件直接识别，同时输出 srt 和 vtt，指定输出基名
+bun scripts/voice.ts subtitle --audio video.mp4 --lang zh --format srt,vtt --out ~/voice_tools/out/video
+
+# 不写 --lang 自动识别语言；专有名词用 --prompt 提示
+bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
+```
+
+默认按句切分，中文单条最多 18 字、其他语言 42 字，单条最长 6 秒；`--max-chars`、`--max-duration` 可调，`--json` 输出每条时间与文字。识别偶尔有同音字或句尾多词，交付前提醒用户核对；细节见 `references/subtitles.md`。
+
 ## 选模型
 
 | 模型 | 体积 | 语种 | 什么时候用 |
@@ -116,6 +133,7 @@ bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 - 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
 - 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。
+- 生成字幕后提醒用户核对同音字和句尾多词；专有名词听错时加 `--prompt` 重跑，不要静默交付未核对的长字幕。
 - 克隆只用本人或已获授权的音色；对外发布提醒用户标注 AI 合成。
 - 下载报 SSL / ConnectError / LocalEntryNotFound 时，先重试一次，仍失败则 `export HF_ENDPOINT=https://hf-mirror.com` 后再试。
 
@@ -123,4 +141,5 @@ bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 
 - `references/models.md`：模型对比、实测数据、已排除方案。
 - `references/voice-sample.md`：参考音频怎么录、文稿怎么准备、常见问题排错、目录与缓存。
+- `references/subtitles.md`：字幕命令选项、切分规则、实测速度、校对与排错。
 - `features/voice-studio/README.md`：录制与管理声音样本的本地界面。

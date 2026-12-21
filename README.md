@@ -34,9 +34,11 @@ AgentToolbox/
         ├── SKILL.md
         ├── scripts/voice.ts   环境、模型管理与合成入口
         ├── scripts/tts.py     推理脚本（在虚拟环境里运行）
+        ├── scripts/subtitle.py 语音识别与字幕生成
         └── references/
             ├── models.md      模型对比与实测
-            └── voice-sample.md 录音、文稿与排错
+            ├── voice-sample.md 录音、文稿与排错
+            └── subtitles.md   字幕选项、切分规则与校对
 ```
 
 ## 内容一览
@@ -45,7 +47,7 @@ AgentToolbox/
 |---|---|---|---|---|
 | `env-check` | skill | 可用 | 检查本机开发环境（Git、Node.js、Bun、Python、网络等），给出修复命令 | `skills/env-check/SKILL.md` |
 | `shelf` | 功能 | 可用 | 技能收藏：查看、搜索、添加、标推荐，安装收藏的技能 | `features/shelf/README.md` |
-| `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：MOSS-TTS 4-bit、VoxCPM2、ZONOS3-Mini、MOSS-TTS-Nano），含回听校验 | `skills/voice-tts/SKILL.md` |
+| `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：MOSS-TTS 4-bit、VoxCPM2、ZONOS3-Mini、MOSS-TTS-Nano），含回听校验与音频/视频转带时间轴字幕（SRT/VTT） | `skills/voice-tts/SKILL.md` |
 | `voice-studio` | 功能 | 可用 | 本地声音管理界面：浏览器录音、上传、试听、命名、删除，用选中的声音生成试听 | `features/voice-studio/README.md` |
 
 ## 怎么用
@@ -81,6 +83,8 @@ bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --
 bun skills/voice-tts/scripts/voice.ts samples                                    # 列出声音库里的样本
 bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
 bun skills/voice-tts/scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh     # Whisper 回听校验
+bun skills/voice-tts/scripts/voice.ts subtitle --audio ~/voice_tools/out/episode.wav --lang zh   # 生成带时间轴的 srt 字幕
+bun skills/voice-tts/scripts/voice.ts subtitle --audio video.mp4 --format srt,vtt --out ~/voice_tools/out/video
 ```
 
 完整说明见 [skills/voice-tts/SKILL.md](skills/voice-tts/SKILL.md)。
