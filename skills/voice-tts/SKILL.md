@@ -8,23 +8,33 @@ agent_created: true
 
 用本机的 Apple Silicon MLX 模型把文字合成为 wav 音频：直接给文字就能生成，也可以提供参考音频克隆音色。推理和参数处理都在脚本里，按下面的命令调用即可。
 
-## 前置检查
+## 检测与安装
 
-以下命令都在本 skill 目录（仓库里是 `skills/voice-tts/`）下执行。
+以下命令都在本 skill 目录（仓库里是 `skills/voice-tts/`）下执行。环境准备分「检测 → 装依赖 → 装模型」三步，凡是要写用户机器、联网下载的操作，先向用户说明并征得同意。
 
-1. 先看环境与已下载模型：
+1. **检测**：运行 `status`，一次看完平台、`uv`、`ffmpeg`、虚拟环境与 `mlx-audio` 版本、磁盘可用空间、模型缓存目录以及每个模型是否已下载：
 
    ```bash
    bun scripts/voice.ts status
    ```
 
-2. 没有虚拟环境时运行 `setup`（创建 `~/CODE/voice/.venv` 并安装 `mlx-audio`，需要 `uv`）。这一步会写用户目录、联网装包，先征得用户同意：
+2. **装系统依赖**：只在 Apple Silicon Mac 上可用。`status` 显示 `uv` 或 `ffmpeg` 未安装时，按 env-check skill 的修复命令安装（`brew install uv`、`brew install ffmpeg`）；脚本本身需要 `bun`。
+3. **装推理环境**：`status` 显示虚拟环境未创建时运行 `setup`，在 `~/CODE/voice/.venv` 创建 Python 3.12 虚拟环境并安装 `mlx-audio`（约 480 MB）：
 
    ```bash
    bun scripts/voice.ts setup
    ```
 
-3. 只在 Apple Silicon Mac 上可用；首次使用某个模型会下载权重（0.37–10.3 GB），开始前告诉用户大概多大、需要等待。
+4. **装模型**：不需要单独安装。首次用某个模型 `gen` 时自动下载权重（0.37–10.3 GB），开始前告诉用户大概多大、需要等待；下载完成后可再跑 `status` 确认已就绪。
+
+文件都在哪：
+
+| 内容 | 路径 |
+|---|---|
+| 虚拟环境（`mlx-audio` 和 Python 依赖） | `~/CODE/voice/.venv`（`VOICE_HOME` 默认 `~/CODE/voice`，可用环境变量覆盖） |
+| 模型权重（Hugging Face 缓存） | `~/.cache/huggingface/hub/models--<组织>--<模型>`，所有 `VOICE_HOME` 共用 |
+| 默认输出音频 | `~/CODE/voice/out/`（`--out` 可指定别处） |
+| `uv` 包缓存 | `~/.cache/uv`，各项目共用，可删但下次会重新下载 |
 
 ## 用法一：直接生成语音（不需要参考音频）
 

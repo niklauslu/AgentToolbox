@@ -58,6 +58,7 @@ const MODELS = [
 const CACHE_REPOS = [
   ...MODELS.map((m) => m.id),
   "OpenMOSS-Team/MOSS-Audio-Tokenizer-v2",
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano",
   ASR_MODEL,
 ];
 
@@ -178,7 +179,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
     const dir = path.join(cacheRoot, `models--${repo.replace("/", "--")}`);
     if (!existsSync(dir)) return { repo, size: null };
     const du = run("du", ["-sh", dir], { quiet: true });
-    return { repo, size: du.status === 0 ? du.stdout.split(/\s+/)[0] : "?" };
+    return { repo, size: du.status === 0 ? du.stdout.trim().split(/\s+/)[0] || "?" : "?" };
   });
 
   const info = {
@@ -190,6 +191,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
     venv: existsSync(venvPython),
     mlxAudio,
     diskFree,
+    cacheRoot,
     cached,
   };
   if (flags.json) {
@@ -202,7 +204,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
   console.log(`ffmpeg: ${info.ffmpeg ?? "未安装"}`);
   console.log(`虚拟环境: ${info.venv ? `已就绪（mlx-audio ${info.mlxAudio ?? "?"}）` : "未创建，运行 setup"}`);
   console.log(`磁盘可用: ${info.diskFree ?? "?"}`);
-  console.log("模型缓存:");
+  console.log(`模型缓存目录: ${info.cacheRoot}`);
   for (const c of info.cached) {
     console.log(`  ${c.size ? c.size.padStart(6) : "未下载".padStart(6)}  ${c.repo}`);
   }
@@ -220,7 +222,7 @@ function cmdSetup() {
   const r = run("uv", ["pip", "install", "--python", venvPython, "-U", "mlx-audio"]);
   if (r.status !== 0) throw new Error("安装 mlx-audio 失败，看上面的报错。");
   const v = run(venvPython, ["-c", "from importlib.metadata import version; print(version('mlx-audio'))"], { quiet: true });
-  console.log(`完成，mlx-audio ${v.stdout.trim()}。下一步：bun voice.ts status`);
+  console.log(`完成，mlx-audio ${v.stdout.trim()}。下一步：运行 status 检查，再用 gen 生成（首次使用某模型会自动下载权重）。`);
 }
 
 function cmdModels(flags: Record<string, string | boolean>) {
