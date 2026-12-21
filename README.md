@@ -1,6 +1,6 @@
 # AgentToolbox
 
-给 AI Agent 用的工具箱仓库：脚本、skill 和文档都放在仓库里，跟着 git 走。目前包含环境体检和技能收藏，后续继续增加语音工具等。
+给 AI Agent 用的工具箱仓库：脚本、skill 和文档都放在仓库里，跟着 git 走。目前包含环境体检、技能收藏和本地语音工具。
 
 仓库里有两类内容，按用途区分：
 
@@ -22,10 +22,17 @@ AgentToolbox/
 │       ├── README.md          技能收藏的完整用法
 │       └── shelf.ts
 └── skills/                    给 Agent 的 skill，可单独安装
-    └── env-check/
+    ├── env-check/
+    │   ├── SKILL.md
+    │   ├── scripts/check.sh
+    │   └── references/fixes.md
+    └── voice-tts/
         ├── SKILL.md
-        ├── scripts/check.sh
-        └── references/fixes.md
+        ├── scripts/voice.ts   环境、模型管理与合成入口
+        ├── scripts/tts.py     推理脚本（在虚拟环境里运行）
+        └── references/
+            ├── models.md      模型对比与实测
+            └── voice-sample.md 录音、文稿与排错
 ```
 
 ## 内容一览
@@ -34,7 +41,7 @@ AgentToolbox/
 |---|---|---|---|---|
 | `env-check` | skill | 可用 | 检查本机开发环境（Git、Node.js、Bun、Python、网络等），给出修复命令 | `skills/env-check/SKILL.md` |
 | `shelf` | 功能 | 可用 | 技能收藏：查看、搜索、添加、标推荐，安装收藏的技能 | `features/shelf/README.md` |
-| 语音工具 | 待定 | 规划中 | 开源本地语音项目的使用指导与配套检查 | — |
+| `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：MOSS-TTS 4-bit、VoxCPM2、ZONOS3-Mini、MOSS-TTS-Nano），含回听校验 | `skills/voice-tts/SKILL.md` |
 
 ## 怎么用
 
@@ -55,6 +62,21 @@ bash skills/env-check/scripts/check.sh            # 文本结果
 bash skills/env-check/scripts/check.sh --tsv      # 制表符分隔，供程序处理
 bash skills/env-check/scripts/check.sh --only git,bun
 ```
+
+本地语音（文本转语音与声音克隆）：
+
+```bash
+bun skills/voice-tts/scripts/voice.ts status                                     # 检查环境与已下载模型
+bun skills/voice-tts/scripts/voice.ts setup                                      # 首次创建虚拟环境并安装 mlx-audio
+bun skills/voice-tts/scripts/voice.ts models                                     # 列出模型
+bun skills/voice-tts/scripts/voice.ts voices                                     # ZONOS3 内置音色
+bun skills/voice-tts/scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声" --text "大家好。" --out out/demo.wav
+bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out out/episode.wav
+bun skills/voice-tts/scripts/voice.ts verify --audio out/episode.wav --lang zh     # Whisper 回听校验
+```
+
+完整说明见 [skills/voice-tts/SKILL.md](skills/voice-tts/SKILL.md)。
 
 ### 功能：直接运行脚本
 
@@ -115,9 +137,9 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 - `env-check` 的脚本：macOS / Linux，bash 3.2 及以上，只用系统自带命令。
 - 其余脚本：TypeScript，用 Bun 运行（Node.js 22.18 及以上也可直接运行），无第三方依赖。
 - 安装技能需要 `npx`（随 Node.js 安装）和 `git`。
+- `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；Python 虚拟环境与推理依赖由 `setup` 装在 `~/CODE/voice`（可用环境变量 `VOICE_HOME` 覆盖），模型权重缓存在 `~/.cache/huggingface/hub`。
 
 ## 规划
 
 - 开源：后续开源到 GitHub；开源后本仓库地址作为唯一入口，原 easy-creation-hub 里的工具箱废弃说明直接链接到这里。
-- 语音工具：为选定的开源本地语音项目编写使用指导，按内容性质放进 `skills/` 或 `features/`。
 - 更多内容按需增加，各自独立目录，互不影响。

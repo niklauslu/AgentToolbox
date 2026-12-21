@@ -1,0 +1,391 @@
+#!/usr/bin/env bun
+/**
+ * 本地文本转语音与声音克隆：管理环境、模型，调用 mlx-audio 生成口播音频。
+ * 运行：bun skills/voice-tts/scripts/voice.ts <命令> [选项]
+ * 环境：VOICE_HOME 默认 ~/CODE/voice（虚拟环境与默认输出目录），可用环境变量覆盖。
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "CODE", "voice");
+const venvPython = path.join(voiceHome, ".venv", "bin", "python");
+const ttsPy = path.join(scriptDir, "tts.py");
+const ASR_MODEL = "mlx-community/whisper-large-v3-turbo-asr-fp16";
+
+const MODELS = [
+  {
+    alias: "moss",
+    id: "theoracleguy/MOSS-TTS-Local-Transformer-v1.5-4bit",
+    size: "10.3 GB",
+    sampleRate: "48kHz",
+    languages: 31,
+    requiresRef: false,
+    desc: "中文口播主力：长文本旁白、标点停顿、拼音与时长控制（4-bit 量化）",
+  },
+  {
+    alias: "voxcpm",
+    id: "mlx-community/VoxCPM2-8bit",
+    size: "3.2 GB",
+    sampleRate: "48kHz",
+    languages: 30,
+    requiresRef: false,
+    desc: "均衡之选：克隆、文字描述音色（--instruct）、风格指令",
+  },
+  {
+    alias: "zonos",
+    id: "mlx-community/ZONOS3-Mini",
+    size: "1.3 GB",
+    sampleRate: "44.1kHz",
+    languages: 43,
+    requiresRef: false,
+    desc: "最快最轻，多语言好；内置 27 个音色（中文 meilin / haoran），用 --voice 选择",
+  },
+  {
+    alias: "moss-nano",
+    id: "mlx-community/MOSS-TTS-Nano-100M",
+    size: "0.37 GB",
+    sampleRate: "48kHz",
+    languages: 20,
+    requiresRef: true,
+    desc: "体积最小，只支持克隆（必须给 --ref），质量稍弱",
+  },
+];
+
+const CACHE_REPOS = [
+  ...MODELS.map((m) => m.id),
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-v2",
+  ASR_MODEL,
+];
+
+const USAGE = `用法：bun voice.ts <命令> [选项]
+
+命令：
+  status                      检查环境与已下载的模型
+  setup                       创建虚拟环境并安装 mlx-audio（需要 uv 和 Python 3.12）
+  models                      列出可用模型
+  voices                      列出 ZONOS3 内置音色
+  gen --model <名称> ...      合成语音（见下）
+  verify --audio <文件>       用 Whisper 回听生成结果，检查是否念对
+
+gen 选项：
+  --model <名称>              必填：moss | voxcpm | zonos | moss-nano
+  --text <文字>               要合成的文字（与 --text-file 二选一）
+  --text-file <文件>          从 UTF-8 文本文件读入（与 --text 二选一）
+  --out <文件>                输出 wav；默认 <VOICE_HOME>/out/voice-<时间>.wav
+  --ref <音频>                参考音频，克隆音色用（moss-nano 必填）
+  --voice <名称>              内置音色，仅 zonos
+  --lang <语言>               MOSS 的语言，默认 Chinese
+  --instruct <描述>           音色或风格描述，仅 voxcpm
+  --timesteps <数字>          扩散步数，仅 voxcpm，默认 10
+  --chunk-chars <数字>        超过该字数按句切分后拼接，默认 120，0 为不切
+  --json                      输出 JSON
+
+verify 选项：
+  --audio <文件>              必填
+  --lang <代码>               默认 zh
+  --json                      输出 JSON
+
+示例：
+  bun voice.ts status
+  bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
+  bun voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out ~/out.wav
+  bun voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/out.wav
+  bun voice.ts verify --audio ~/out.wav --lang zh
+`;
+
+class UsageError extends Error {}
+
+function parseArgs(argv: string[]) {
+  const positional: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+  const booleans = new Set(["json", "help"]);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("--")) {
+      positional.push(a);
+      continue;
+    }
+    const key = a.slice(2);
+    if (booleans.has(key)) {
+      flags[key] = true;
+      continue;
+    }
+    const val = argv[i + 1];
+    if (val === undefined || val.startsWith("--")) {
+      throw new UsageError(`选项 --${key} 缺少取值`);
+    }
+    flags[key] = val;
+    i++;
+  }
+  return { positional, flags };
+}
+
+function str(flags: Record<string, string | boolean>, key: string): string | undefined {
+  const v = flags[key];
+  return typeof v === "string" ? v : undefined;
+}
+
+function run(cmd: string, args: string[], opts: { cwd?: string; quiet?: boolean } = {}) {
+  const r = spawnSync(cmd, args, {
+    cwd: opts.cwd,
+    encoding: "utf8",
+    stdio: opts.quiet ? ["ignore", "pipe", "pipe"] : ["inherit", "pipe", "pipe"],
+  });
+  if (r.error) {
+    throw new Error(`无法执行 ${cmd}：${r.error.message}`);
+  }
+  return r;
+}
+
+function ensureAppleSilicon() {
+  if (process.platform !== "darwin" || process.arch !== "arm64") {
+    throw new Error("当前只支持 Apple Silicon（M 系列）Mac；其他平台请改用 PyTorch/CUDA 部署。");
+  }
+}
+
+function ensureVenv() {
+  if (!existsSync(venvPython)) {
+    throw new Error(`还没有虚拟环境：${venvPython}。先运行 setup。`);
+  }
+}
+
+function findModel(alias: string) {
+  const m = MODELS.find((x) => x.alias === alias);
+  if (!m) {
+    throw new UsageError(`未知模型：${alias}。可选：${MODELS.map((x) => x.alias).join("、")}`);
+  }
+  return m;
+}
+
+function cmdStatus(flags: Record<string, string | boolean>) {
+  const appleSilicon = process.platform === "darwin" && process.arch === "arm64";
+  const uv = run("uv", ["--version"], { quiet: true });
+  const ffmpeg = run("ffmpeg", ["-version"], { quiet: true });
+  let mlxAudio: string | null = null;
+  if (existsSync(venvPython)) {
+    const r = run(venvPython, ["-c", "from importlib.metadata import version; print(version('mlx-audio'))"], { quiet: true });
+    if (r.status === 0) mlxAudio = r.stdout.trim();
+  }
+  const existing = existsSync(voiceHome) ? voiceHome : os.homedir();
+  const df = run("df", ["-h", existing], { quiet: true });
+  const diskFree = df.status === 0 ? df.stdout.trim().split("\n").pop()?.split(/\s+/)[3] ?? null : null;
+  const cacheRoot = path.join(os.homedir(), ".cache", "huggingface", "hub");
+  const cached = CACHE_REPOS.map((repo) => {
+    const dir = path.join(cacheRoot, `models--${repo.replace("/", "--")}`);
+    if (!existsSync(dir)) return { repo, size: null };
+    const du = run("du", ["-sh", dir], { quiet: true });
+    return { repo, size: du.status === 0 ? du.stdout.split(/\s+/)[0] : "?" };
+  });
+
+  const info = {
+    voiceHome,
+    platform: `${process.platform}/${process.arch}`,
+    appleSilicon,
+    uv: uv.status === 0 ? uv.stdout.trim() : null,
+    ffmpeg: ffmpeg.status === 0 ? ffmpeg.stdout.split("\n")[0] : null,
+    venv: existsSync(venvPython),
+    mlxAudio,
+    diskFree,
+    cached,
+  };
+  if (flags.json) {
+    console.log(JSON.stringify(info, null, 2));
+    return;
+  }
+  console.log(`工作目录: ${info.voiceHome}`);
+  console.log(`平台: ${info.platform}${appleSilicon ? "" : "（不支持，需要 Apple Silicon）"}`);
+  console.log(`uv: ${info.uv ?? "未安装"}`);
+  console.log(`ffmpeg: ${info.ffmpeg ?? "未安装"}`);
+  console.log(`虚拟环境: ${info.venv ? `已就绪（mlx-audio ${info.mlxAudio ?? "?"}）` : "未创建，运行 setup"}`);
+  console.log(`磁盘可用: ${info.diskFree ?? "?"}`);
+  console.log("模型缓存:");
+  for (const c of info.cached) {
+    console.log(`  ${c.size ? c.size.padStart(6) : "未下载".padStart(6)}  ${c.repo}`);
+  }
+}
+
+function cmdSetup() {
+  ensureAppleSilicon();
+  mkdirSync(voiceHome, { recursive: true });
+  if (!existsSync(venvPython)) {
+    console.log(`创建虚拟环境：${path.join(voiceHome, ".venv")}（Python 3.12）`);
+    const r = run("uv", ["venv", "--python", "3.12", ".venv"], { cwd: voiceHome });
+    if (r.status !== 0) throw new Error("创建虚拟环境失败，请确认已安装 uv。");
+  }
+  console.log("安装 mlx-audio（已安装会升级到最新版）...");
+  const r = run("uv", ["pip", "install", "--python", venvPython, "-U", "mlx-audio"]);
+  if (r.status !== 0) throw new Error("安装 mlx-audio 失败，看上面的报错。");
+  const v = run(venvPython, ["-c", "from importlib.metadata import version; print(version('mlx-audio'))"], { quiet: true });
+  console.log(`完成，mlx-audio ${v.stdout.trim()}。下一步：bun voice.ts status`);
+}
+
+function cmdModels(flags: Record<string, string | boolean>) {
+  if (flags.json) {
+    console.log(JSON.stringify(MODELS, null, 2));
+    return;
+  }
+  console.log("名称\t体积\t采样率\t语种\t说明");
+  for (const m of MODELS) {
+    console.log(`${m.alias}\t${m.size}\t${m.sampleRate}\t${m.languages}\t${m.desc}`);
+  }
+}
+
+function cmdVoices(flags: Record<string, string | boolean>) {
+  ensureAppleSilicon();
+  ensureVenv();
+  const code =
+    "from mlx_audio.tts import load; m = load('mlx-community/ZONOS3-Mini'); v = m.voices; names = sorted(v.keys()) if hasattr(v, 'keys') else sorted(str(x) for x in v); print(' '.join(names))";
+  const r = run(venvPython, ["-c", code], { quiet: true });
+  if (r.status !== 0) {
+    throw new Error(`读取音色失败：${(r.stderr || "").trim().split("\n").pop()}`);
+  }
+  const voices = r.stdout.trim().split(/\s+/).filter(Boolean);
+  if (flags.json) {
+    console.log(JSON.stringify({ model: "mlx-community/ZONOS3-Mini", voices }, null, 2));
+    return;
+  }
+  console.log(`ZONOS3 内置音色（${voices.length} 个）：`);
+  console.log(voices.join("  "));
+  console.log("中文音色：meilin（女）、haoran（男）");
+}
+
+function timestamp() {
+  return new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+}
+
+function cmdGen(flags: Record<string, string | boolean>) {
+  ensureAppleSilicon();
+  ensureVenv();
+  const modelAlias = str(flags, "model");
+  if (!modelAlias) throw new UsageError("gen 需要 --model");
+  const model = findModel(modelAlias);
+
+  const text = str(flags, "text");
+  const textFile = str(flags, "text-file");
+  if ((text && textFile) || (!text && !textFile)) {
+    throw new UsageError("--text 与 --text-file 必须且只能给一个");
+  }
+  let content = text ?? "";
+  if (textFile) {
+    if (!existsSync(textFile)) throw new UsageError(`找不到文本文件：${textFile}`);
+    content = readFileSync(textFile, "utf8");
+  }
+  if (!content.trim()) throw new UsageError("文本内容为空");
+
+  const ref = str(flags, "ref");
+  if (ref && !existsSync(ref)) throw new UsageError(`找不到参考音频：${ref}`);
+  if (model.requiresRef && !ref) {
+    throw new UsageError(`${model.alias} 只支持克隆模式，必须给 --ref <参考音频>`);
+  }
+  const voice = str(flags, "voice");
+  if (voice && model.alias !== "zonos") throw new UsageError("--voice 只对 zonos 有效");
+  const instruct = str(flags, "instruct");
+  if (instruct && model.alias !== "voxcpm") throw new UsageError("--instruct 只对 voxcpm 有效");
+
+  const out = path.resolve(str(flags, "out") ?? path.join(voiceHome, "out", `voice-${timestamp()}.wav`));
+  mkdirSync(path.dirname(out), { recursive: true });
+
+  const args = [ttsPy, "--model", model.id, "--text", content, "--out", out];
+  if (ref) args.push("--ref", path.resolve(ref));
+  if (voice) args.push("--voice", voice);
+  if (str(flags, "lang")) args.push("--lang", str(flags, "lang")!);
+  if (instruct) args.push("--instruct", instruct);
+  if (str(flags, "timesteps")) args.push("--timesteps", str(flags, "timesteps")!);
+  if (str(flags, "chunk-chars")) args.push("--chunk-chars", str(flags, "chunk-chars")!);
+  if (flags.json) args.push("--json");
+
+  const r = spawnSync(venvPython, args, { stdio: "inherit" });
+  if (r.status !== 0) {
+    throw new Error(`生成失败（退出码 ${r.status ?? "未知"}）。首次使用某模型需要先下载权重，注意看上面的下载或网络报错。`);
+  }
+}
+
+function cmdVerify(flags: Record<string, string | boolean>) {
+  ensureAppleSilicon();
+  ensureVenv();
+  const audio = str(flags, "audio");
+  if (!audio) throw new UsageError("verify 需要 --audio");
+  if (!existsSync(audio)) throw new UsageError(`找不到音频文件：${audio}`);
+  const lang = str(flags, "lang") ?? "zh";
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "voice-verify-"));
+  const outBase = path.join(tmp, "out");
+  try {
+    const r = run(
+      venvPython,
+      [
+        "-m",
+        "mlx_audio.stt.generate",
+        "--model",
+        ASR_MODEL,
+        "--audio",
+        path.resolve(audio),
+        "--output-path",
+        outBase,
+        "--format",
+        "txt",
+        "--language",
+        lang,
+      ],
+      { quiet: true },
+    );
+    const txtPath = `${outBase}.txt`;
+    if (r.status !== 0 || !existsSync(txtPath)) {
+      const tail = (r.stderr || "").trim().split("\n").slice(-3).join("\n");
+      throw new Error(`转写失败（退出码 ${r.status ?? "未知"}）：${tail}`);
+    }
+    const text = readFileSync(txtPath, "utf8").trim();
+    if (flags.json) {
+      console.log(JSON.stringify({ audio, lang, model: ASR_MODEL, text }, null, 2));
+    } else {
+      console.log(`回听结果（${lang}）：${text}`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
+    console.log(USAGE);
+    return;
+  }
+  const command = argv[0];
+  const { flags } = parseArgs(argv.slice(1));
+  if (flags.help) {
+    console.log(USAGE);
+    return;
+  }
+  switch (command) {
+    case "status":
+      return cmdStatus(flags);
+    case "setup":
+      return cmdSetup();
+    case "models":
+      return cmdModels(flags);
+    case "voices":
+      return cmdVoices(flags);
+    case "gen":
+      return cmdGen(flags);
+    case "verify":
+      return cmdVerify(flags);
+    default:
+      throw new UsageError(`未知命令：${command}`);
+  }
+}
+
+try {
+  main();
+} catch (e) {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(`错误：${msg}`);
+  if (e instanceof UsageError) {
+    console.error("运行 bun voice.ts --help 查看用法。");
+    process.exit(2);
+  }
+  process.exit(1);
+}

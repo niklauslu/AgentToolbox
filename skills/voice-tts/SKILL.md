@@ -1,0 +1,102 @@
+---
+name: voice-tts
+description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 20–43 种语言，并可用 Whisper 回听校验有没有念错。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对时使用。
+agent_created: true
+---
+
+# 本地文本转语音与声音克隆
+
+用本机的 Apple Silicon MLX 模型把文字合成为 wav 音频：直接给文字就能生成，也可以提供参考音频克隆音色。推理和参数处理都在脚本里，按下面的命令调用即可。
+
+## 前置检查
+
+以下命令都在本 skill 目录（仓库里是 `skills/voice-tts/`）下执行。
+
+1. 先看环境与已下载模型：
+
+   ```bash
+   bun scripts/voice.ts status
+   ```
+
+2. 没有虚拟环境时运行 `setup`（创建 `~/CODE/voice/.venv` 并安装 `mlx-audio`，需要 `uv`）。这一步会写用户目录、联网装包，先征得用户同意：
+
+   ```bash
+   bun scripts/voice.ts setup
+   ```
+
+3. 只在 Apple Silicon Mac 上可用；首次使用某个模型会下载权重（0.37–10.3 GB），开始前告诉用户大概多大、需要等待。
+
+## 用法一：直接生成语音（不需要参考音频）
+
+只给文字，模型用自己的默认音色或内置音色：
+
+```bash
+# 默认音色
+bun scripts/voice.ts gen --model zonos --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+
+# zonos 选内置音色：先列出音色，中文有 meilin（女）、haoran（男）
+bun scripts/voice.ts voices
+bun scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+
+# voxcpm 用文字描述音色或风格
+bun scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声，语速稍慢" --text "大家好，欢迎收听今天的口播。" --out out/demo.wav
+
+# 长文稿从文件读入，moss 可指定语言
+bun scripts/voice.ts gen --model moss --text-file script.txt --lang Chinese --out out/episode.wav
+```
+
+## 用法二：克隆音色（给参考音频）
+
+加 `--ref <音频>` 即可，参考音频 10–30 秒干净人声；`moss-nano` 只支持克隆，必须给 `--ref`：
+
+```bash
+bun scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out out/episode.wav
+bun scripts/voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
+bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
+bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --ref ~/voice-sample.wav --out out/demo.wav
+```
+
+## 回听校验
+
+交付前用 Whisper 转写生成的音频，和原稿对照是否念错：
+
+```bash
+bun scripts/voice.ts verify --audio out/episode.wav --lang zh
+```
+
+## 选模型
+
+| 模型 | 体积 | 语种 | 什么时候用 |
+|---|---|---|---|
+| `moss` | 10.3 GB | 31 | 中文口播、长文稿，停顿和拼音纠音稳；偶有错字 |
+| `voxcpm` | 3.2 GB | 30 | 均衡之选，支持 `--instruct` 描述音色；回听最准 |
+| `zonos` | 1.3 GB | 43 | 最快最轻，多语言、内置音色试听 |
+| `moss-nano` | 0.37 GB | 20 | 磁盘很紧、只做草稿；只支持克隆，质量较弱 |
+
+用户没说选哪个时：中文口播用 `moss`（克隆或默认都行），多语言或想快速出样用 `zonos`，要描述音色用 `voxcpm`。细节见 `references/models.md`。
+
+## 参数速查
+
+- `--model`：必填，`moss` / `voxcpm` / `zonos` / `moss-nano`。
+- `--text` 与 `--text-file`：二选一，UTF-8 文本。
+- `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/CODE/voice`）。
+- `--ref`：参考音频（克隆用）。
+- `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
+- `--lang`：MOSS 的语言，默认 `Chinese`；`--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
+- `--chunk-chars`：超过该字数按句切分再拼接，默认 120，0 为不切。
+- `--json`：输出 JSON（`gen` 含 `out`、`durationSec`、`rtf`、`chunks` 等）。
+- 退出码：0 成功，1 执行失败，2 参数错误。
+
+## 规则
+
+- 执行 `setup`、首次下载模型权重、清理缓存前先向用户说明并征得同意；不要删除 `~/.cache/huggingface` 下的目录，除非用户确认。
+- 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
+- 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
+- 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。
+- 克隆只用本人或已获授权的音色；对外发布提醒用户标注 AI 合成。
+- 下载报 SSL / ConnectError / LocalEntryNotFound 时，先重试一次，仍失败则 `export HF_ENDPOINT=https://hf-mirror.com` 后再试。
+
+## 参考
+
+- `references/models.md`：模型对比、实测数据、已排除方案。
+- `references/voice-sample.md`：参考音频怎么录、文稿怎么准备、常见问题排错、目录与缓存。
