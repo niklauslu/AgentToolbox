@@ -5,11 +5,11 @@
 ## 启动
 
 ```bash
-bun features/voice-studio/studio.ts              # 默认 http://127.0.0.1:8765
+bun features/voice-studio/studio.ts              # 默认 http://127.0.0.1:47831
 bun features/voice-studio/studio.ts --port 9000  # 换端口（也可用环境变量 PORT）
 ```
 
-启动后在浏览器打开终端打印的地址（只监听 `127.0.0.1`，不对局域网开放）。按 `Ctrl+C` 停止。
+默认端口 `47831`，故意选了不常用的端口，避开 3000、5173、8000、8080、8765 这类开发工具常用端口，减少冲突。启动后在浏览器打开终端打印的地址（只监听 `127.0.0.1`，不对局域网开放）。按 `Ctrl+C` 停止。
 
 依赖：`bun`（Node.js 22.18+ 也能运行）、`ffmpeg` 与 `ffprobe`（转码与音量检测）。录音/上传/管理不依赖推理环境；页面上的「生成试听」「回听校验」需要先按 `skills/voice-tts/SKILL.md` 运行过 `voice.ts setup`。
 

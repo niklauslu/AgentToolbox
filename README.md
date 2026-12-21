@@ -102,7 +102,7 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 声音录制与管理（Web UI）：
 
 ```bash
-bun features/voice-studio/studio.ts              # 启动后浏览器打开 http://127.0.0.1:8765
+bun features/voice-studio/studio.ts              # 启动后浏览器打开 http://127.0.0.1:47831
 bun features/voice-studio/studio.ts --port 9000  # 换端口
 ```
 

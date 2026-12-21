@@ -2,7 +2,7 @@
 /**
  * Voice Studio：本地声音录制与管理。
  * 在浏览器里录参考音频、上传已有音频、试听、命名、删除，并可用选中的声音生成试听。
- * 运行：bun features/voice-studio/studio.ts [--port 8765]
+ * 运行：bun features/voice-studio/studio.ts [--port 47831]
  * 环境：VOICE_HOME 默认 ~/voice_tools，样本存在 samples/ 与 samples.json。
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -23,7 +23,7 @@ const samplesFile = path.join(voiceHome, "samples.json");
 const outDir = path.join(voiceHome, "out");
 const indexFile = path.join(scriptDir, "index.html");
 
-const DEFAULT_PORT = 8765;
+const DEFAULT_PORT = 47831;
 const MAX_BODY_BYTES = 200 * 1024 * 1024;
 const MAX_UPLOAD_SECONDS = 90;
 const MAX_TEXT_CHARS = 2000;
@@ -33,7 +33,7 @@ const USAGE = `用法：bun studio.ts [--port <端口>]
 
 启动本地声音管理界面，只监听 127.0.0.1。
 选项：
-  --port <端口>    监听端口，默认 8765（也可用环境变量 PORT）
+  --port <端口>    监听端口，默认 47831（不常用的端口，也可用环境变量 PORT）
   --help           显示本帮助
 
 环境变量：
