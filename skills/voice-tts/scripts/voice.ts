@@ -15,6 +15,8 @@ const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "voice_tools
 const venvPython = path.join(voiceHome, ".venv", "bin", "python");
 const modelsDir = path.join(voiceHome, "models");
 const outDir = path.join(voiceHome, "out");
+const samplesDir = path.join(voiceHome, "samples");
+const samplesFile = path.join(voiceHome, "samples.json");
 // 让 mlx-audio 和 huggingface_hub 把权重下载到 modelsDir，而不是默认的 ~/.cache/huggingface/hub
 const hfEnv = { ...process.env, HF_HUB_CACHE: modelsDir };
 const ttsPy = path.join(scriptDir, "tts.py");
@@ -73,6 +75,7 @@ const USAGE = `用法：bun voice.ts <命令> [选项]
   setup                       创建虚拟环境并安装 mlx-audio（需要 uv 和 Python 3.12）
   models                      列出可用模型
   voices                      列出 ZONOS3 内置音色
+  samples                     列出已管理的声音样本（voice-studio 录制/上传）
   gen --model <名称> ...      合成语音（见下）
   verify --audio <文件>       用 Whisper 回听生成结果，检查是否念对
 
@@ -82,6 +85,7 @@ gen 选项：
   --text-file <文件>          从 UTF-8 文本文件读入（与 --text 二选一）
   --out <文件>                输出 wav；默认 <VOICE_HOME>/out/voice-<时间>.wav
   --ref <音频>                参考音频，克隆音色用（moss-nano 必填）
+  --sample <名称>             用声音样本克隆（voice-studio 管理的样本，与 --ref 二选一）
   --voice <名称>              内置音色，仅 zonos
   --lang <语言>               MOSS 的语言，默认 Chinese
   --instruct <描述>           音色或风格描述，仅 voxcpm
@@ -99,6 +103,8 @@ verify 选项：
   bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
   bun voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out ~/out.wav
   bun voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/out.wav
+  bun voice.ts samples
+  bun voice.ts gen --model moss --text-file script.txt --sample 口播-日常
   bun voice.ts verify --audio ~/out.wav --lang zh
 `;
 
@@ -171,6 +177,55 @@ function findModel(alias: string) {
   return m;
 }
 
+type Sample = {
+  id: string;
+  name: string;
+  file: string;
+  note?: string;
+  createdAt?: string;
+  durationSec?: number;
+};
+
+function readSamples(): Sample[] {
+  if (!existsSync(samplesFile)) return [];
+  try {
+    const data = JSON.parse(readFileSync(samplesFile, "utf8"));
+    return Array.isArray(data.samples) ? data.samples : [];
+  } catch (e) {
+    throw new Error(`声音样本清单无法读取：${samplesFile}（${e instanceof Error ? e.message : e}）`);
+  }
+}
+
+function resolveSample(nameOrId: string): Sample {
+  const samples = readSamples();
+  const s = samples.find((x) => x.name === nameOrId) ?? samples.find((x) => x.id === nameOrId);
+  if (!s) {
+    const names = samples.map((x) => x.name).join("、") || "（还没有样本，用 voice-studio 录制或上传）";
+    throw new UsageError(`找不到声音样本：${nameOrId}。可用样本：${names}`);
+  }
+  const abs = path.join(voiceHome, s.file);
+  if (!existsSync(abs)) throw new Error(`样本文件不存在：${abs}`);
+  return { ...s, file: abs };
+}
+
+function cmdSamples(flags: Record<string, string | boolean>) {
+  const samples = readSamples();
+  if (flags.json) {
+    console.log(JSON.stringify(samples, null, 2));
+    return;
+  }
+  if (samples.length === 0) {
+    console.log(`还没有声音样本。运行 voice-studio 录制或上传，样本存放在 ${samplesDir}。`);
+    return;
+  }
+  console.log("名称\t时长\t录制时间\t备注\t文件");
+  for (const s of samples) {
+    const exists = existsSync(path.join(voiceHome, s.file));
+    const dur = typeof s.durationSec === "number" ? `${s.durationSec.toFixed(1)}s` : "-";
+    console.log(`${s.name}\t${dur}\t${s.createdAt ? s.createdAt.slice(0, 10) : "-"}\t${s.note || "-"}\t${exists ? s.file : "文件缺失"}`);
+  }
+}
+
 function cmdStatus(flags: Record<string, string | boolean>) {
   const appleSilicon = process.platform === "darwin" && process.arch === "arm64";
   const uv = run("uv", ["--version"], { quiet: true });
@@ -191,6 +246,13 @@ function cmdStatus(flags: Record<string, string | boolean>) {
     return { repo, size: du.status === 0 ? du.stdout.trim().split(/\s+/)[0] || "?" : "?" };
   });
 
+  let sampleCount: number | null = null;
+  try {
+    sampleCount = readSamples().length;
+  } catch {
+    sampleCount = null;
+  }
+
   const info = {
     voiceHome,
     platform: `${process.platform}/${process.arch}`,
@@ -202,6 +264,8 @@ function cmdStatus(flags: Record<string, string | boolean>) {
     diskFree,
     cacheRoot,
     outDir,
+    samplesDir,
+    samples: sampleCount,
     cached,
   };
   if (flags.json) {
@@ -216,6 +280,7 @@ function cmdStatus(flags: Record<string, string | boolean>) {
   console.log(`磁盘可用: ${info.diskFree ?? "?"}`);
   console.log(`模型目录: ${info.cacheRoot}`);
   console.log(`输出目录: ${info.outDir}`);
+  console.log(`声音样本: ${info.samples === null ? "清单无法读取" : `${info.samples} 个（${info.samplesDir}）`}`);
   for (const c of info.cached) {
     console.log(`  ${c.size ? c.size.padStart(6) : "未下载".padStart(6)}  ${c.repo}`);
   }
@@ -289,10 +354,13 @@ function cmdGen(flags: Record<string, string | boolean>) {
   }
   if (!content.trim()) throw new UsageError("文本内容为空");
 
-  const ref = str(flags, "ref");
+  const refFlag = str(flags, "ref");
+  const sampleFlag = str(flags, "sample");
+  if (refFlag && sampleFlag) throw new UsageError("--ref 与 --sample 只能给一个");
+  const ref = sampleFlag ? resolveSample(sampleFlag).file : refFlag;
   if (ref && !existsSync(ref)) throw new UsageError(`找不到参考音频：${ref}`);
   if (model.requiresRef && !ref) {
-    throw new UsageError(`${model.alias} 只支持克隆模式，必须给 --ref <参考音频>`);
+    throw new UsageError(`${model.alias} 只支持克隆模式，必须给 --ref <参考音频> 或 --sample <声音名称>`);
   }
   const voice = str(flags, "voice");
   if (voice && model.alias !== "zonos") throw new UsageError("--voice 只对 zonos 有效");
@@ -384,6 +452,8 @@ function main() {
       return cmdModels(flags);
     case "voices":
       return cmdVoices(flags);
+    case "samples":
+      return cmdSamples(flags);
     case "gen":
       return cmdGen(flags);
     case "verify":

@@ -36,6 +36,7 @@ agent_created: true
 | 虚拟环境（`mlx-audio` 和 Python 依赖） | `$VOICE_HOME/.venv` |
 | 模型权重 | `$VOICE_HOME/models/models--<组织>--<模型>`（脚本通过 `HF_HUB_CACHE` 指到这里，不用 `~/.cache/huggingface`） |
 | 默认输出音频 | `$VOICE_HOME/out/`（`--out` 可指定别处） |
+| 声音样本（录音/上传的参考音频） | `$VOICE_HOME/samples/` 与清单 `$VOICE_HOME/samples.json`，由 voice-studio 管理 |
 | `uv` 包缓存 | `~/.cache/uv`，各项目共用，可删但下次会重新下载 |
 
 `VOICE_HOME` 默认 `~/voice_tools`。删模型就是删 `$VOICE_HOME/models/` 下对应的 `models--*` 目录。
@@ -70,6 +71,13 @@ bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~
 bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --ref ~/voice-sample.wav
 ```
 
+用户在声音库里管理过自己的声音（用 `features/voice-studio` 录制或上传，见其 README）时，可以按名称直接调用，不用记文件路径：
+
+```bash
+bun scripts/voice.ts samples                                   # 列出已有声音样本
+bun scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+```
+
 ## 回听校验
 
 交付前用 Whisper 转写生成的音频，和原稿对照是否念错：
@@ -94,7 +102,7 @@ bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 - `--model`：必填，`moss` / `voxcpm` / `zonos` / `moss-nano`。
 - `--text` 与 `--text-file`：二选一，UTF-8 文本。
 - `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/voice_tools`）。
-- `--ref`：参考音频（克隆用）。
+- `--ref`：参考音频（克隆用）；`--sample <名称>`：用声音库里的样本克隆，与 `--ref` 二选一。
 - `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
 - `--lang`：MOSS 的语言，默认 `Chinese`；`--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
 - `--chunk-chars`：超过该字数按句切分再拼接，默认 120，0 为不切。
@@ -103,7 +111,8 @@ bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 
 ## 规则
 
-- 执行 `setup`、首次下载模型权重、删除 `$VOICE_HOME/models/` 下任何目录前先向用户说明并征得同意。
+- 执行 `setup`、首次下载模型权重、删除 `$VOICE_HOME/models/` 或 `$VOICE_HOME/samples/` 下任何目录/样本前先向用户说明并征得同意。
+- 要录制或管理用户自己的声音，引导用户运行 `bun features/voice-studio/studio.ts` 打开本地界面（见 `features/voice-studio/README.md`）。
 - 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
 - 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。
@@ -114,3 +123,4 @@ bun scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh
 
 - `references/models.md`：模型对比、实测数据、已排除方案。
 - `references/voice-sample.md`：参考音频怎么录、文稿怎么准备、常见问题排错、目录与缓存。
+- `features/voice-studio/README.md`：录制与管理声音样本的本地界面。

@@ -18,9 +18,13 @@ AgentToolbox/
 ├── data/
 │   └── shelf.json             技能收藏清单（唯一数据源）
 ├── features/                  工具箱功能（脚本 + 文档，不是 skill）
-│   └── shelf/
-│       ├── README.md          技能收藏的完整用法
-│       └── shelf.ts
+│   ├── shelf/
+│   │   ├── README.md          技能收藏的完整用法
+│   │   └── shelf.ts
+│   └── voice-studio/
+│       ├── README.md          声音录制与管理的完整用法
+│       ├── index.html         界面
+│       └── studio.ts          本地服务（只监听 127.0.0.1）
 └── skills/                    给 Agent 的 skill，可单独安装
     ├── env-check/
     │   ├── SKILL.md
@@ -42,6 +46,7 @@ AgentToolbox/
 | `env-check` | skill | 可用 | 检查本机开发环境（Git、Node.js、Bun、Python、网络等），给出修复命令 | `skills/env-check/SKILL.md` |
 | `shelf` | 功能 | 可用 | 技能收藏：查看、搜索、添加、标推荐，安装收藏的技能 | `features/shelf/README.md` |
 | `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：MOSS-TTS 4-bit、VoxCPM2、ZONOS3-Mini、MOSS-TTS-Nano），含回听校验 | `skills/voice-tts/SKILL.md` |
+| `voice-studio` | 功能 | 可用 | 本地声音管理界面：浏览器录音、上传、试听、命名、删除，用选中的声音生成试听 | `features/voice-studio/README.md` |
 
 ## 怎么用
 
@@ -73,6 +78,8 @@ bun skills/voice-tts/scripts/voice.ts voices                                    
 bun skills/voice-tts/scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
 bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声" --text "大家好。"
 bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
+bun skills/voice-tts/scripts/voice.ts samples                                    # 列出声音库里的样本
+bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
 bun skills/voice-tts/scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh     # Whisper 回听校验
 ```
 
@@ -91,6 +98,15 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 ```
 
 完整命令见 [features/shelf/README.md](features/shelf/README.md)。
+
+声音录制与管理（Web UI）：
+
+```bash
+bun features/voice-studio/studio.ts              # 启动后浏览器打开 http://127.0.0.1:8765
+bun features/voice-studio/studio.ts --port 9000  # 换端口
+```
+
+完整说明见 [features/voice-studio/README.md](features/voice-studio/README.md)。
 
 ## 数据文件
 
@@ -137,7 +153,8 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 - `env-check` 的脚本：macOS / Linux，bash 3.2 及以上，只用系统自带命令。
 - 其余脚本：TypeScript，用 Bun 运行（Node.js 22.18 及以上也可直接运行），无第三方依赖。
 - 安装技能需要 `npx`（随 Node.js 安装）和 `git`。
-- `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；所有文件放在 `~/voice_tools`（可用环境变量 `VOICE_HOME` 覆盖）：`.venv` 虚拟环境、`models` 模型权重、`out` 默认输出。
+- `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；所有文件放在 `~/voice_tools`（可用环境变量 `VOICE_HOME` 覆盖）：`.venv` 虚拟环境、`models` 模型权重、`out` 默认输出、`samples` 声音样本与 `samples.json` 清单。
+- `voice-studio`：用 Bun 运行，需要 `ffmpeg`（含 `ffprobe`）；只监听 `127.0.0.1`，生成试听时调用 `voice-tts` 的虚拟环境。
 
 ## 规划
 

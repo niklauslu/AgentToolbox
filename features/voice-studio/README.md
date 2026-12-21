@@ -1,0 +1,106 @@
+# Voice Studio（本地声音录制与管理）
+
+在浏览器里录制、上传、试听、管理自己的声音样本，并可直接用某个声音生成试听。配合 `skills/voice-tts` 使用：这里管样本，合成推理交给 `voice-tts` 的脚本。
+
+## 启动
+
+```bash
+bun features/voice-studio/studio.ts              # 默认 http://127.0.0.1:8765
+bun features/voice-studio/studio.ts --port 9000  # 换端口（也可用环境变量 PORT）
+```
+
+启动后在浏览器打开终端打印的地址（只监听 `127.0.0.1`，不对局域网开放）。按 `Ctrl+C` 停止。
+
+依赖：`bun`（Node.js 22.18+ 也能运行）、`ffmpeg` 与 `ffprobe`（转码与音量检测）。录音/上传/管理不依赖推理环境；页面上的「生成试听」「回听校验」需要先按 `skills/voice-tts/SKILL.md` 运行过 `voice.ts setup`。
+
+## 界面功能
+
+- **录制新声音**：选择麦克风（首次使用需授权浏览器麦克风权限），点「开始录音」，最长 60 秒自动停止；录完可回放、填写名称和备注后保存，或重录/放弃。
+- **上传已有音频**：点「上传已有音频」选择文件，或把 wav / m4a / mp3 拖到录音卡片里。
+- **自动检查**：保存时统一转成 48kHz 单声道 wav，并给出时长、平均音量、峰值；偏短（<10 秒）、偏长（>30 秒）、音量过小/过大、可能削波会显示提示（提示不影响保存）。
+- **我的声音**：列出所有样本，可播放、重命名、改备注、删除（会连同音频文件一起删）。
+- **用声音生成试听**：选声音、模型（`moss` / `voxcpm` / `zonos` / `moss-nano`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。
+
+## 存储位置
+
+所有文件都在 `$VOICE_HOME`（默认 `~/voice_tools`）下：
+
+| 路径 | 内容 |
+|---|---|
+| `samples/<id>.wav` | 样本音频（48kHz 单声道 wav） |
+| `samples.json` | 样本清单（唯一数据源，由 studio.ts 修改） |
+| `out/preview-*.wav` | 生成的试听音频，启动时自动清理超过 24 小时的 |
+
+声音样本是本机个人资产（体积大、不进 git），所以放在 `VOICE_HOME` 而不是仓库的 `data/`。
+
+### samples.json 字段
+
+```json
+{
+  "version": 1,
+  "samples": [
+    {
+      "id": "s-mxx0h4ua-8ac2",
+      "name": "口播-日常",
+      "file": "samples/s-mxx0h4ua-8ac2.wav",
+      "note": "普通话、正常语速",
+      "createdAt": "2026-12-21T08:26:50.546Z",
+      "durationSec": 18.4,
+      "sampleRate": 48000,
+      "channels": 1,
+      "meanVolumeDb": -19.2,
+      "maxVolumeDb": -1.8,
+      "warnings": []
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 自动生成，文件名用它，重命名不改文件名 |
+| `name` | 显示名，清单内唯一，最多 40 字；`voice.ts --sample` 用它 |
+| `file` | 相对 `VOICE_HOME` 的路径 |
+| `note` | 备注，最多 80 字 |
+| `createdAt` | ISO 时间 |
+| `durationSec` / `sampleRate` / `channels` | 保存时探测 |
+| `meanVolumeDb` / `maxVolumeDb` | 保存时用 ffmpeg volumedetect 测的音量 |
+| `warnings` | 保存时给出的质量提示 |
+
+## 与命令行配合
+
+```bash
+# 列出声音库里的样本
+bun skills/voice-tts/scripts/voice.ts samples
+
+# 直接按名称用某个声音克隆
+bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+
+# 用文件路径也可以
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text "大家好。" --ref ~/voice_tools/samples/<id>.wav
+```
+
+## HTTP 接口
+
+界面用的接口，脚本化调用也可用（返回 JSON，出错时 `{ "error": "中文说明" }`）：
+
+| 方法与路径 | 说明 |
+|---|---|
+| `GET /api/status` | 环境与模型状态（即 `voice.ts status --json`） |
+| `GET /api/samples` | 样本列表，附 `fileExists` |
+| `POST /api/samples` | 上传音频：请求体为音频二进制，`Content-Type` 为 `audio/webm`、`audio/wav`、`audio/mp4` 等；`X-Sample-Name`、`X-Sample-Note` 为 URL 编码的请求头 |
+| `PATCH /api/samples/<id>` | 修改 `name` / `note`，JSON 请求体 |
+| `DELETE /api/samples/<id>` | 删除样本及音频文件 |
+| `GET /api/samples/<id>/audio` | 播放样本 wav，支持 Range |
+| `POST /api/preview` | 生成试听：`{ sampleId, model, text, instruct? }` |
+| `POST /api/verify` | 回听校验：`{ file }`（`out/` 下的 wav 文件名） |
+| `GET /api/outputs/<file>` | 播放 `out/` 下的试听 wav |
+
+## 约束
+
+- 只监听 `127.0.0.1`；服务不做登录鉴权，不要改成对外监听。
+- 上传音频超过 90 秒直接拒绝；建议 10–30 秒。
+- 样本名称唯一，重名返回 409。
+- 同一时间只处理一个试听生成任务，重复点击返回 409。
+- 只录制本人或已获授权的音色；对外发布 AI 合成内容时标注。
+- 删除样本不可恢复，界面会二次确认；脚本里删 `samples/` 下文件前先征得用户同意。
