@@ -70,6 +70,23 @@
   .dot { width: 11px; height: 11px; border-radius: 50%; background: currentColor; display: inline-block; }
   .big.recording .dot { animation: pulse 1.1s infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
+  .prompt-box { background: #f8f7f2; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; margin: 12px 0 4px; }
+  .prompt-head { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
+  .prompt-head select { padding: 5px 8px; font-size: 13px; }
+  .prompt-head button { padding: 5px 10px; font-size: 13px; }
+  .prompt-text { font-size: 19px; line-height: 1.95; letter-spacing: 0.01em; color: #24292f; }
+  .prompt-box textarea { margin-top: 0; font-size: 16px; min-height: 96px; }
+  .timer-box { display: flex; flex-direction: column; gap: 2px; }
+  .dur-hint { font-size: 13px; min-height: 19px; }
+  .dur-hint.short { color: var(--muted); }
+  .dur-hint.good { color: var(--ok); font-weight: 600; }
+  .dur-hint.long { color: var(--warn-ink); }
+  .dur-wrap { margin: 4px 0 2px; }
+  .dur-track { height: 8px; border-radius: 999px; overflow: hidden;
+    background: linear-gradient(to right, #e8e6df 0%, #e8e6df 16.6%, #cfe8da 16.6%, #cfe8da 50%, #f5e4c3 50%, #f5e4c3 100%); }
+  .dur-fill { height: 100%; width: 0%; background: rgba(31, 35, 40, 0.22); }
+  .dur-scale { display: flex; font-size: 11px; color: var(--muted); margin-top: 3px; position: relative; height: 14px; }
+  .dur-scale span { position: absolute; transform: translateX(-50%); }
   .recbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 14px 0 4px; }
   .timer { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 600; min-width: 64px; }
   .meter { flex: 1; min-width: 140px; height: 10px; background: #eeece5; border-radius: 999px; overflow: hidden; }
@@ -111,10 +128,26 @@
       <label>麦克风 <select id="micSelect"><option value="">默认麦克风</option></select></label>
       <button class="ghost" id="refreshMics" type="button">刷新设备</button>
     </div>
+    <div class="prompt-box">
+      <div class="prompt-head">
+        <label>朗读文稿 <select id="scriptSelect"></select></label>
+        <button class="ghost" id="shuffleScript" type="button">换一段</button>
+        <span class="hint" id="scriptMeta"></span>
+      </div>
+      <div class="prompt-text" id="promptText"></div>
+      <textarea id="promptCustom" hidden maxlength="300" placeholder="输入你想读的文字，建议 60–120 字（约 15–30 秒），用正常标点断句。"></textarea>
+    </div>
     <div class="recbar">
       <button class="primary big" id="recBtn" type="button"><span class="dot"></span><span id="recLabel">开始录音</span></button>
-      <span class="timer" id="timer">00:00</span>
+      <div class="timer-box">
+        <span class="timer" id="timer">00:00</span>
+        <span class="dur-hint short" id="durHint">建议录 10–30 秒，点开始后有 3 秒准备时间</span>
+      </div>
       <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+    </div>
+    <div class="dur-wrap">
+      <div class="dur-track"><div class="dur-fill" id="durFill"></div></div>
+      <div class="dur-scale"><span style="left:16.6%">10 秒</span><span style="left:50%">30 秒</span><span style="left:auto;right:0;transform:none">60 秒</span></div>
     </div>
     <div id="previewWrap" hidden>
       <audio id="previewAudio" controls></audio>
@@ -133,7 +166,7 @@
       <label class="ghost btn" style="cursor:pointer">上传已有音频<input type="file" id="fileInput" accept="audio/*" hidden></label>
       <span class="hint">或把 wav / m4a / mp3 文件拖到这张卡片里</span>
     </div>
-    <p class="tip">参考音频要求：10–30 秒，安静环境，正常语速和音量，单人干声，不加背景音乐；保存时会自动转成 48kHz 单声道 wav 并检查音量。只录制本人或已获授权的音色。</p>
+    <p class="tip">照着上面的文稿自然读完即可，不用刻意放慢或加快；建议 10–30 秒，最长 60 秒会自动停止。保存时会自动转成 48kHz 单声道 wav 并检查音量。只录制本人或已获授权的音色。</p>
   </section>
 
   <section class="card">
@@ -195,8 +228,113 @@
     meterRaf: 0,
     timerId: 0,
     recStart: 0,
-    lastResult: null
+    lastResult: null,
+    scriptIndex: 0,
+    pendingDuration: 0
   };
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  // ---------- 朗读文稿与时长提示 ----------
+  var SCRIPTS = [
+    { title: "通用口播", text: "大家好，欢迎收听今天的口播。今天我们来聊一聊，怎样用更少的时间，把一件复杂的事情讲清楚。接下来的内容，会结合几个真实的例子，带你看清背后的逻辑。" },
+    { title: "日常分享", text: "最近有不少朋友问我，平时是怎么安排工作和休息的。其实方法很简单：先把最重要的事情做完，再处理零碎的小事。留出固定的时间运动，晚上尽量早点睡。" },
+    { title: "产品介绍", text: "这款产品主打轻便和耐用，整机重量只有三百克，续航可以坚持一整天。无论是在通勤路上，还是在办公室使用，都能轻松应对。现在下单，还会附赠一套收纳配件。" },
+    { title: "故事片段", text: "那是一个普通的周末早晨，阳光透过窗帘照进房间。我泡了一杯茶，坐在窗边翻看旧照片，忽然想起很多年前的一个约定。也许有些事，就是需要时间慢慢沉淀。" }
+  ];
+
+  function spokenChars(text) {
+    return (text.match(/[\u4e00-\u9fa5A-Za-z0-9]/g) || []).length;
+  }
+
+  function estimateSeconds(text) {
+    var n = spokenChars(text);
+    return n ? n / 4.2 : 0; // 中文正常口播约每秒 4 个字
+  }
+
+  function currentScriptText() {
+    if (state.scriptIndex >= SCRIPTS.length) return $("promptCustom").value;
+    return SCRIPTS[state.scriptIndex].text;
+  }
+
+  function updateScriptMeta() {
+    var meta = $("scriptMeta");
+    var text = currentScriptText().trim();
+    if (!text) {
+      meta.textContent = "写下要读的文字，建议 60–120 字（约 15–30 秒）";
+      meta.style.color = "";
+      return;
+    }
+    var sec = estimateSeconds(text);
+    var note = "";
+    if (sec < 10) note = "，偏短，建议再长一些";
+    else if (sec > 30) note = "，偏长，读到 30 秒左右可提前停止";
+    meta.textContent = "约 " + Math.round(sec) + " 秒（" + spokenChars(text) + " 字）" + note;
+    meta.style.color = (sec < 10 || sec > 30) ? "var(--warn-ink)" : "";
+  }
+
+  function renderPrompt() {
+    var isCustom = state.scriptIndex >= SCRIPTS.length;
+    $("promptText").hidden = isCustom;
+    $("promptCustom").hidden = !isCustom;
+    if (!isCustom) $("promptText").textContent = SCRIPTS[state.scriptIndex].text;
+    updateScriptMeta();
+  }
+
+  function initScripts() {
+    var sel = $("scriptSelect");
+    SCRIPTS.forEach(function (s, i) {
+      var o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = s.title;
+      sel.appendChild(o);
+    });
+    var c = document.createElement("option");
+    c.value = "custom";
+    c.textContent = "自定义…";
+    sel.appendChild(c);
+    sel.addEventListener("change", function () {
+      state.scriptIndex = sel.value === "custom" ? SCRIPTS.length : Number(sel.value);
+      renderPrompt();
+    });
+    $("shuffleScript").addEventListener("click", function () {
+      var next = state.scriptIndex;
+      while (SCRIPTS.length > 1 && next === state.scriptIndex) {
+        next = Math.floor(Math.random() * SCRIPTS.length);
+      }
+      state.scriptIndex = next;
+      sel.value = String(next);
+      renderPrompt();
+    });
+    $("promptCustom").addEventListener("input", updateScriptMeta);
+    renderPrompt();
+  }
+
+  function updateDurationUI(sec) {
+    $("timer").textContent = fmtTime(sec);
+    $("durFill").style.width = Math.min(100, (sec / 60) * 100) + "%";
+    var hint = $("durHint");
+    if (sec < 10) {
+      hint.className = "dur-hint short";
+      hint.textContent = "再读约 " + Math.max(1, Math.ceil(10 - sec)) + " 秒达到推荐时长";
+    } else if (sec <= 30) {
+      hint.className = "dur-hint good";
+      hint.textContent = "时长合适（10–30 秒），读完这一句就可以停止";
+    } else {
+      hint.className = "dur-hint long";
+      hint.textContent = "已超过 30 秒，可以停止了（60 秒会自动停止）";
+    }
+  }
+
+  function resetDurationUI() {
+    $("timer").textContent = "00:00";
+    $("durFill").style.width = "0%";
+    var hint = $("durHint");
+    hint.className = "dur-hint short";
+    hint.textContent = "建议录 10–30 秒，点开始后有 3 秒准备时间";
+  }
 
   function fmtTime(sec) {
     var s = Math.max(0, Math.floor(sec));
@@ -499,8 +637,10 @@
     state.recorder.onstop = function () {
       var type = state.recorder.mimeType || mime || "audio/webm";
       var blob = new Blob(state.chunks, { type: type.split(";")[0] });
+      state.pendingDuration = Math.max(0, (Date.now() - state.recStart) / 1000);
       stopMeter();
       stopTimer();
+      updateDurationUI(state.pendingDuration);
       if (state.stream) {
         state.stream.getTracks().forEach(function (t) { t.stop(); });
         state.stream = null;
@@ -508,11 +648,22 @@
       if (blob.size > 0) showPending(blob, "我的声音-" + (state.samples.length + 1));
       setRecordingUI(false);
     };
+    hidePending();
+    resetDurationUI();
+    setRecordingUI(false);
+    $("recBtn").disabled = true;
+    $("recLabel").textContent = "准备中";
+    for (var n = 3; n >= 1; n--) {
+      $("timer").textContent = "00:0" + n;
+      $("durHint").className = "dur-hint short";
+      $("durHint").textContent = n + " 秒后开始录音，准备照着文稿读";
+      await sleep(1000);
+    }
+    $("recBtn").disabled = false;
     state.recorder.start();
     startMeter(state.stream);
     startTimer();
     setRecordingUI(true);
-    hidePending();
   }
 
   function stopRecording() {
@@ -530,13 +681,13 @@
 
   function startTimer() {
     state.recStart = Date.now();
-    $("timer").textContent = "00:00";
+    updateDurationUI(0);
     stopTimer();
     state.timerId = setInterval(function () {
       var sec = (Date.now() - state.recStart) / 1000;
-      $("timer").textContent = fmtTime(sec);
+      updateDurationUI(sec);
       if (sec >= 60) stopRecording();
-    }, 200);
+    }, 100);
   }
 
   function stopTimer() {
@@ -553,7 +704,16 @@
     $("sampleName").value = defaultName || "";
     $("sampleNote").value = "";
     $("warnBox").innerHTML = "";
-    $("saveHint").textContent = "";
+    var sec = state.pendingDuration;
+    if (sec > 0) {
+      var note = "";
+      if (sec < 10) note = "，偏短（建议 10–30 秒）";
+      else if (sec > 30) note = "，偏长（建议 10–30 秒）";
+      $("saveHint").textContent = "已录 " + sec.toFixed(1) + " 秒" + note;
+    } else {
+      $("saveHint").textContent = "上传的音频会在保存时检查时长和音量";
+    }
+    $("saveHint").className = (sec > 0 && (sec < 10 || sec > 30)) ? "dur-hint long" : "hint";
     $("previewWrap").hidden = false;
     $("saveBtn").disabled = false;
   }
@@ -562,6 +722,7 @@
     $("previewWrap").hidden = true;
     clearPendingUrl();
     state.blob = null;
+    state.pendingDuration = 0;
     $("previewAudio").removeAttribute("src");
   }
 
@@ -666,7 +827,7 @@
     if (state.recorder && state.recorder.state === "recording") stopRecording();
     else startRecording();
   });
-  $("discardBtn").addEventListener("click", function () { hidePending(); });
+  $("discardBtn").addEventListener("click", function () { hidePending(); resetDurationUI(); });
   $("saveBtn").addEventListener("click", savePending);
   $("refreshMics").addEventListener("click", refreshMics);
   $("genBtn").addEventListener("click", generatePreview);
@@ -678,6 +839,7 @@
     var file = ev.target.files && ev.target.files[0];
     if (!file) return;
     var base = file.name.replace(/\.[^.]+$/, "").slice(0, 40);
+    state.pendingDuration = 0;
     showPending(file, base || "上传的声音");
     ev.target.value = "";
   });
@@ -695,9 +857,11 @@
     if (!file) return;
     if (file.type && file.type.indexOf("audio") !== 0) { alert("请拖入音频文件（wav / m4a / mp3 等）"); return; }
     var base = file.name.replace(/\.[^.]+$/, "").slice(0, 40);
+    state.pendingDuration = 0;
     showPending(file, base || "上传的声音");
   });
 
+  initScripts();
   refreshMics();
   loadStatus();
   loadSamples();
