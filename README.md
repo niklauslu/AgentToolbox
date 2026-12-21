@@ -108,6 +108,7 @@ bun features/shelf/shelf.ts doc                   # 重新生成 docs/shelf.md
 ```bash
 bun features/voice-studio/studio.ts              # 启动后浏览器打开 http://127.0.0.1:47831
 bun features/voice-studio/studio.ts --port 9000  # 换端口
+bun skills/voice-tts/scripts/voice.ts studio --open   # 等价入口：从 voice-tts CLI 启动并自动打开浏览器
 ```
 
 完整说明见 [features/voice-studio/README.md](features/voice-studio/README.md)。

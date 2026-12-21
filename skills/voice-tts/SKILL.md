@@ -129,7 +129,7 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 ## 规则
 
 - 执行 `setup`、首次下载模型权重、删除 `$VOICE_HOME/models/` 或 `$VOICE_HOME/samples/` 下任何目录/样本前先向用户说明并征得同意。
-- 要录制或管理用户自己的声音，引导用户运行 `bun features/voice-studio/studio.ts` 打开本地界面（默认 http://127.0.0.1:47831，见 `features/voice-studio/README.md`）。
+- 要录制或管理用户自己的声音，引导用户运行 `bun scripts/voice.ts studio --open` 打开本地界面（默认 http://127.0.0.1:47831；`--port` 可换端口，详见 `features/voice-studio/README.md`）。
 - 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
 - 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。

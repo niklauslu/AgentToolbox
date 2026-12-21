@@ -4,13 +4,15 @@
  * 运行：bun skills/voice-tts/scripts/voice.ts <命令> [选项]
  * 环境：VOICE_HOME 默认 ~/voice_tools，其下 .venv 虚拟环境、models 模型权重、out 输出音频，可用环境变量覆盖。
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = process.env.AGENT_TOOLBOX_HOME || path.resolve(scriptDir, "..", "..", "..");
+const studioTs = path.join(repoRoot, "features", "voice-studio", "studio.ts");
 const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "voice_tools");
 const venvPython = path.join(voiceHome, ".venv", "bin", "python");
 const modelsDir = path.join(voiceHome, "models");
@@ -80,6 +82,7 @@ const USAGE = `用法：bun voice.ts <命令> [选项]
   gen --model <名称> ...      合成语音（见下）
   verify --audio <文件>       用 Whisper 回听生成结果，检查是否念对
   subtitle --audio <文件>     用 Whisper 识别音频/视频，生成带时间轴的字幕（srt/vtt 等）
+  studio                      启动本地声音管理界面（voice-studio，录制/管理样本）
 
 gen 选项：
   --model <名称>              必填：moss | voxcpm | zonos | moss-nano
@@ -110,6 +113,10 @@ subtitle 选项：
   --prompt <文字>             提示词：写上专有名词、品牌名等，帮助识别写对
   --json                      输出 JSON（含每条字幕的时间与文字）
 
+studio 选项：
+  --port <端口>               监听端口，默认 47831
+  --open                      启动后用默认浏览器打开界面（macOS）
+
 示例：
   bun voice.ts status
   bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
@@ -120,6 +127,7 @@ subtitle 选项：
   bun voice.ts verify --audio ~/out.wav --lang zh
   bun voice.ts subtitle --audio episode.wav --lang zh
   bun voice.ts subtitle --audio video.mp4 --format srt,vtt --out video
+  bun voice.ts studio --open
 `;
 
 class UsageError extends Error {}
@@ -127,7 +135,7 @@ class UsageError extends Error {}
 function parseArgs(argv: string[]) {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
-  const booleans = new Set(["json", "help"]);
+  const booleans = new Set(["json", "help", "open"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) {
@@ -509,6 +517,46 @@ function cmdSubtitle(flags: Record<string, string | boolean>) {
   }
 }
 
+function cmdStudio(flags: Record<string, string | boolean>) {
+  if (!existsSync(studioTs)) {
+    throw new Error(`找不到 voice-studio：${studioTs}。它位于 AgentToolbox 仓库的 features/voice-studio/，请在仓库里运行（或用 AGENT_TOOLBOX_HOME 指定仓库位置）。`);
+  }
+  const port = str(flags, "port");
+  const portNum = Number(port ?? process.env.PORT ?? 47831);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    throw new UsageError(`端口不合法：${port}`);
+  }
+  const args = [studioTs, "--port", String(portNum)];
+  const child = spawn(process.execPath, args, { stdio: "inherit", env: process.env });
+  child.on("error", (e) => {
+    console.error(`错误：无法启动 voice-studio：${e.message}`);
+    process.exit(1);
+  });
+  if (flags.open) {
+    const url = `http://127.0.0.1:${portNum}`;
+    const started = Date.now();
+    const tryOpen = async () => {
+      if (Date.now() - started > 15000) return;
+      try {
+        const res = await fetch(`${url}/api/status`);
+        if (res.ok) {
+          if (process.platform === "darwin") {
+            spawn("open", [url], { stdio: "ignore", detached: true }).unref();
+          } else {
+            console.log(`界面已就绪，请在浏览器打开：${url}`);
+          }
+          return;
+        }
+      } catch {
+        // 还没启动好，继续等
+      }
+      setTimeout(tryOpen, 300);
+    };
+    tryOpen();
+  }
+  child.on("exit", (code) => process.exit(code ?? 0));
+}
+
 function main() {
   const argv = process.argv.slice(2);
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
@@ -538,6 +586,8 @@ function main() {
       return cmdVerify(flags);
     case "subtitle":
       return cmdSubtitle(flags);
+    case "studio":
+      return cmdStudio(flags);
     default:
       throw new UsageError(`未知命令：${command}`);
   }

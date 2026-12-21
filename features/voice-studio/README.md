@@ -7,6 +7,10 @@
 ```bash
 bun features/voice-studio/studio.ts              # 默认 http://127.0.0.1:47831
 bun features/voice-studio/studio.ts --port 9000  # 换端口（也可用环境变量 PORT）
+
+# 也可以从 voice-tts 的命令行入口启动，--open 会自动用默认浏览器打开界面
+bun skills/voice-tts/scripts/voice.ts studio
+bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 ```
 
 默认端口 `47831`，故意选了不常用的端口，避开 3000、5173、8000、8080、8765 这类开发工具常用端口，减少冲突。启动后在浏览器打开终端打印的地址（只监听 `127.0.0.1`，不对局域网开放）。按 `Ctrl+C` 停止。
