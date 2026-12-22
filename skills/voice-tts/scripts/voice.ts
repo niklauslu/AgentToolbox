@@ -32,8 +32,15 @@ const MODELS = [
     size: "3.2 GB",
     sampleRate: "48kHz",
     languages: 30,
-    requiresRef: false,
-    desc: "主力模型：克隆、文字描述音色（--instruct）、风格指令",
+    desc: "主力模型：克隆（不需要逐字稿）、文字描述音色（--instruct）、风格指令",
+  },
+  {
+    alias: "qwen",
+    id: "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    size: "2.9 GB",
+    sampleRate: "24kHz",
+    languages: 10,
+    desc: "Qwen3-TTS 1.7B 克隆：需要参考音频 + 逐字稿（--ref-text 或样本文稿），中文自然度高、速度快",
   },
   {
     alias: "zonos",
@@ -65,11 +72,12 @@ const USAGE = `用法：bun voice.ts <命令> [选项]
   studio                      启动本地声音管理界面（voice-studio，录制/管理样本）
 
 gen 选项：
-  --model <名称>              必填：voxcpm | zonos
+  --model <名称>              必填：voxcpm | qwen | zonos
   --text <文字>               要合成的文字（与 --text-file 二选一）
   --text-file <文件>          从 UTF-8 文本文件读入（与 --text 二选一）
   --out <文件>                输出 wav；默认 <VOICE_HOME>/out/voice-<时间>.wav
   --ref <音频>                参考音频，克隆音色用
+  --ref-text <文字>           参考音频的逐字稿，仅 qwen（用 --sample 时自动取样本文稿）
   --sample <名称>             用声音样本克隆（voice-studio 管理的样本，与 --ref 二选一）
   --voice <名称>              内置音色，仅 zonos
   --instruct <描述>           音色或风格描述，仅 voxcpm
@@ -100,6 +108,8 @@ studio 选项：
   bun voice.ts status
   bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
   bun voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out ~/out.wav
+  bun voice.ts gen --model qwen --text-file script.txt --sample 口播-日常
+  bun voice.ts gen --model qwen --text "这是我的口播稿。" --ref ~/voice-sample.wav --ref-text "参考音频里的原话"
   bun voice.ts samples
   bun voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
   bun voice.ts verify --audio ~/out.wav --lang zh
@@ -182,6 +192,7 @@ type Sample = {
   name: string;
   file: string;
   note?: string;
+  text?: string;
   createdAt?: string;
   durationSec?: number;
 };
@@ -357,8 +368,18 @@ function cmdGen(flags: Record<string, string | boolean>) {
   const refFlag = str(flags, "ref");
   const sampleFlag = str(flags, "sample");
   if (refFlag && sampleFlag) throw new UsageError("--ref 与 --sample 只能给一个");
-  const ref = sampleFlag ? resolveSample(sampleFlag).file : refFlag;
+  const sample = sampleFlag ? resolveSample(sampleFlag) : null;
+  const ref = sample ? sample.file : refFlag;
   if (ref && !existsSync(ref)) throw new UsageError(`找不到参考音频：${ref}`);
+  const refTextFlag = str(flags, "ref-text");
+  if (refTextFlag && model.alias !== "qwen") throw new UsageError("--ref-text 只对 qwen 有效");
+  const refText = refTextFlag ?? sample?.text ?? "";
+  if (model.alias === "qwen") {
+    if (!ref) throw new UsageError("qwen 只支持克隆，必须给 --ref <参考音频> 或 --sample <声音名称>");
+    if (!refText.trim()) {
+      throw new UsageError("qwen 需要参考音频的逐字稿：给 --ref-text <文字>，或在 voice-studio 里为样本补上文稿");
+    }
+  }
   const voice = str(flags, "voice");
   if (voice && model.alias !== "zonos") throw new UsageError("--voice 只对 zonos 有效");
   const instruct = str(flags, "instruct");
@@ -370,6 +391,7 @@ function cmdGen(flags: Record<string, string | boolean>) {
 
   const args = [ttsPy, "--model", model.id, "--text", content, "--out", out];
   if (ref) args.push("--ref", path.resolve(ref));
+  if (model.alias === "qwen") args.push("--ref-text", refText);
   if (voice) args.push("--voice", voice);
   if (instruct) args.push("--instruct", instruct);
   if (str(flags, "timesteps")) args.push("--timesteps", str(flags, "timesteps")!);

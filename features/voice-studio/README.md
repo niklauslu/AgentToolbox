@@ -23,7 +23,7 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 - **上传已有音频**：点「上传已有音频」选择文件，或把 wav / m4a / mp3 拖到录音卡片里。
 - **自动检查**：保存时统一转成 48kHz 单声道 wav，并给出时长、平均音量、峰值；偏短（<10 秒）、偏长（>30 秒）、音量过小/过大、可能削波会显示提示（提示不影响保存）。
 - **我的声音**：列出所有样本，可播放、重命名、改备注、删除（会连同音频文件一起删）。
-- **用声音生成试听**：选声音、模型（`voxcpm` / `zonos`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。
+- **用声音生成试听**：选声音、模型（`voxcpm` / `qwen` / `zonos`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。`qwen` 克隆需要参考音频的逐字稿，保存样本时会自动用 Whisper 转写并存入 `text` 字段，可在「重命名 / 改备注 / 文稿」里修改。
 
 ## 存储位置
 
@@ -48,6 +48,7 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
       "name": "口播-日常",
       "file": "samples/s-mxx0h4ua-8ac2.wav",
       "note": "普通话、正常语速",
+      "text": "大家好，欢迎收听今天的口播。……",
       "createdAt": "2026-12-21T08:26:50.546Z",
       "durationSec": 18.4,
       "sampleRate": 48000,
@@ -66,6 +67,7 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 | `name` | 显示名，清单内唯一，最多 40 字；`voice.ts --sample` 用它 |
 | `file` | 相对 `VOICE_HOME` 的路径 |
 | `note` | 备注，最多 80 字 |
+| `text` | 参考音频的逐字稿（保存时用 Whisper 自动转写，可改），最多 500 字；`qwen` 克隆必填 |
 | `createdAt` | ISO 时间 |
 | `durationSec` / `sampleRate` / `channels` | 保存时探测 |
 | `meanVolumeDb` / `maxVolumeDb` | 保存时用 ffmpeg volumedetect 测的音量 |

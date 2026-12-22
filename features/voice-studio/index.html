@@ -181,6 +181,7 @@
       <label>模型
         <select id="genModel">
           <option value="voxcpm">voxcpm · 主力（推荐）</option>
+          <option value="qwen">qwen · 克隆自然（需文稿）</option>
           <option value="zonos">zonos · 最快最轻</option>
         </select>
       </label>
@@ -441,6 +442,13 @@
         box.appendChild(note);
       }
 
+      if (s.text) {
+        var txt = document.createElement("div");
+        txt.className = "sample-note";
+        txt.textContent = "文稿：" + s.text;
+        box.appendChild(txt);
+      }
+
       if (s.fileExists !== false) {
         var audio = document.createElement("audio");
         audio.controls = true;
@@ -466,7 +474,7 @@
       var renameBtn = document.createElement("button");
       renameBtn.className = "ghost";
       renameBtn.type = "button";
-      renameBtn.textContent = "重命名 / 改备注";
+      renameBtn.textContent = "重命名 / 改备注 / 文稿";
       renameBtn.addEventListener("click", function () { renameSample(s); });
       actions.appendChild(renameBtn);
       var delBtn = document.createElement("button");
@@ -488,11 +496,13 @@
     if (!newName) { alert("名称不能为空"); return; }
     var newNote = window.prompt("备注（可留空）", s.note || "");
     if (newNote === null) newNote = s.note || "";
+    var newText = window.prompt("参考音频的逐字稿（qwen 克隆用，可留空）", s.text || "");
+    if (newText === null) newText = s.text || "";
     try {
       await api("/api/samples/" + encodeURIComponent(s.id), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName, note: newNote })
+        body: JSON.stringify({ name: newName, note: newNote, text: newText })
       });
       await loadSamples();
       loadStatus();

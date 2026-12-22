@@ -27,7 +27,7 @@ const DEFAULT_PORT = 47831;
 const MAX_BODY_BYTES = 200 * 1024 * 1024;
 const MAX_UPLOAD_SECONDS = 90;
 const MAX_TEXT_CHARS = 2000;
-const PREVIEW_MODELS = ["voxcpm", "zonos"];
+const PREVIEW_MODELS = ["voxcpm", "qwen", "zonos"];
 
 const USAGE = `用法：bun studio.ts [--port <端口>]
 
@@ -45,6 +45,7 @@ type Sample = {
   name: string;
   file: string;
   note: string;
+  text?: string;
   createdAt: string;
   durationSec: number;
   sampleRate: number;
@@ -331,6 +332,13 @@ const EXT_BY_TYPE: Record<string, string> = {
   "audio/flac": ".flac",
 };
 
+// 用 Whisper 转写样本音频，作为 qwen 克隆要的逐字稿；失败返回空串，不影响保存
+async function transcribeSample(wav: string): Promise<string> {
+  const r = await runVoice(["verify", "--audio", wav, "--lang", "zh", "--json"], 2 * 60 * 1000);
+  const parsed = parseJsonOutput(r.stdout);
+  return r.code === 0 && parsed && typeof parsed.text === "string" ? parsed.text.trim() : "";
+}
+
 async function createSample(req: http.IncomingMessage): Promise<{ sample: Sample; warnings: string[] }> {
   const rawName = req.headers["x-sample-name"];
   const rawNote = req.headers["x-sample-note"];
@@ -364,11 +372,13 @@ async function createSample(req: http.IncomingMessage): Promise<{ sample: Sample
     if (!probed.durationSec || probed.durationSec <= 0) throw new HttpError(400, "音频时长读不出来，可能文件已损坏");
     if (probed.durationSec > MAX_UPLOAD_SECONDS) throw new HttpError(400, `音频 ${probed.durationSec.toFixed(0)} 秒，太长了，请截取 10–30 秒再上传`);
     const warnings = qualityWarnings(probed);
+    const text = await transcribeSample(outWav);
     const sample: Sample = {
       id,
       name,
       file: `samples/${id}.wav`,
       note,
+      text,
       createdAt: new Date().toISOString(),
       durationSec: Math.round(probed.durationSec * 100) / 100,
       sampleRate: probed.sampleRate,
@@ -418,6 +428,12 @@ async function createPreview(body: any): Promise<any> {
   const outFile = path.join(outDir, fileName);
   const args = ["gen", "--model", model, "--text", text, "--ref", refFile, "--out", outFile, "--json"];
   if (model === "voxcpm" && instruct) args.push("--instruct", instruct);
+  if (model === "qwen") {
+    if (!sample.text || !sample.text.trim()) {
+      throw new HttpError(400, "qwen 克隆需要参考音频的逐字稿：请先在样本的「重命名 / 改备注」里补上文稿");
+    }
+    args.push("--ref-text", sample.text.trim());
+  }
 
   generating = true;
   try {
@@ -501,6 +517,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse) {
           sample.name = name;
         }
         if (body.note !== undefined) sample.note = String(body.note ?? "").trim().slice(0, 80);
+        if (body.text !== undefined) sample.text = String(body.text ?? "").trim().slice(0, 500);
         return sample;
       });
       sendJson(res, 200, { sample: updated });

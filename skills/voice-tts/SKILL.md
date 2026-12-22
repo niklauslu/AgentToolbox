@@ -1,6 +1,6 @@
 ---
 name: voice-tts
-description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 30–43 种语言，并可用 Whisper 回听校验有没有念错、把音频或视频识别成带时间轴的字幕（SRT/VTT）。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对、生成字幕、字幕文件、SRT、VTT、时间轴、视频字幕、语音转文字、转写、听写时使用。
+description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 10–43 种语言，并可用 Whisper 回听校验有没有念错、把音频或视频识别成带时间轴的字幕（SRT/VTT）。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对、生成字幕、字幕文件、SRT、VTT、时间轴、视频字幕、语音转文字、转写、听写时使用。
 agent_created: true
 ---
 
@@ -68,13 +68,16 @@ bun scripts/voice.ts gen --model voxcpm --text-file script.txt --out ~/voice_too
 bun scripts/voice.ts gen --model voxcpm --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
 bun scripts/voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav
 bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~/voice-sample.wav
+# qwen 必须同时给参考音频的逐字稿（--ref-text），脚本会自动做响度归一化
+bun scripts/voice.ts gen --model qwen --text "这是我的口播稿。" --ref ~/voice-sample.wav --ref-text "参考音频里的原话"
 ```
 
-用户在声音库里管理过自己的声音（用 `features/voice-studio` 录制或上传，见其 README）时，可以按名称直接调用，不用记文件路径：
+用户在声音库里管理过自己的声音（用 `features/voice-studio` 录制或上传，见其 README）时，可以按名称直接调用，不用记文件路径（保存样本时会自动用 Whisper 转写逐字稿）：
 
 ```bash
 bun scripts/voice.ts samples                                   # 列出已有声音样本
 bun scripts/voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
+bun scripts/voice.ts gen --model qwen --text-file script.txt --sample 口播-日常
 ```
 
 ## 回听校验
@@ -106,17 +109,19 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 
 | 模型 | 体积 | 语种 | 什么时候用 |
 |---|---|---|---|
-| `voxcpm` | 3.2 GB | 30 | 主力（推荐）：中文口播和克隆默认用它，支持 `--instruct` 描述音色；回听最准 |
+| `voxcpm` | 3.2 GB | 30 | 主力（推荐）：中文口播和克隆默认用它，克隆不需要逐字稿，支持 `--instruct` 描述音色 |
+| `qwen` | 2.9 GB | 10 | Qwen3-TTS 1.7B 克隆：中文自然度高、速度快，但**必须给参考音频的逐字稿**（`--ref-text` 或样本文稿），输出 24kHz |
 | `zonos` | 1.3 GB | 43 | 最快最轻，多语言、内置音色试听 |
 
-用户没说选哪个时：中文口播和克隆默认用 `voxcpm`；多语言或想快速出样用 `zonos`；要描述音色也用 `voxcpm --instruct`。细节见 `references/models.md`。
+用户没说选哪个时：中文口播和克隆默认用 `voxcpm`；用户点名要 qwen / Qwen3-TTS，或追求更自然的克隆效果时用 `qwen`（先用 `voice.ts samples` 确认样本文稿，没有就用 `--ref-text` 补上）；多语言或想快速出样用 `zonos`。细节见 `references/models.md`。
 
 ## 参数速查
 
-- `--model`：必填，`voxcpm` / `zonos`。
+- `--model`：必填，`voxcpm` / `qwen` / `zonos`。
 - `--text` 与 `--text-file`：二选一，UTF-8 文本。
 - `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/voice_tools`）。
 - `--ref`：参考音频（克隆用）；`--sample <名称>`：用声音库里的样本克隆，与 `--ref` 二选一。
+- `--ref-text`：参考音频的逐字稿，仅 `qwen`；用 `--sample` 时自动取样本文稿。
 - `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
 - `--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
 - `--chunk-chars`：超过该字数按句切分再拼接，默认 120，0 为不切。

@@ -9,11 +9,20 @@
 | `--model` | Hugging Face 仓库 | 体积 | 输出 | 语种 | 协议 | 实测 RTF | 语音识别回听 |
 |---|---|---|---|---|---|---|---|
 | `voxcpm` | `mlx-community/VoxCPM2-8bit` | 3.2 GB | 48kHz | 30 + 9 种中文方言 | Apache-2.0 | 0.85–1.7 | 逐字一致 |
+| `qwen` | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit` | 2.9 GB | 24kHz | 10 | Apache-2.0 | 0.7–0.9 | 逐字一致 |
 | `zonos` | `mlx-community/ZONOS3-Mini` | 1.3 GB | 44.1kHz | 43 | Apache-2.0 | 0.22–0.72 | 中文、英文、日文逐字一致 |
 
 另外 `mlx-community/VoxCPM2-4bit`（2.3 GB）存在但未测；`mlx-community/VoxCPM2-bf16` 为 4.96 GB。
 
 ## 各模型特点
+
+### qwen（Qwen3-TTS 1.7B Base，8-bit）
+
+- 2026-12-22 接入，用声音库样本 `01-TaoZi` 实测：长句（约 35 字）生成 8.2–10.7 秒、音频 8.7–9.5 秒，RTF 0.9–1.1，和 voxcpm 相当或更快；两次回听逐字一致，频谱谐波和共振峰清晰。
+- **只支持克隆**，且必须同时给参考音频的逐字稿（`--ref-text`，用 `--sample` 时自动取样本文稿，保存样本时用 Whisper 自动转写）。
+- **对参考音音量敏感**：直接喂 -33.8 dB 的原始样本时输出只有 -37 dB，听感差；脚本对 qwen 会自动做响度归一化（-20 dB）再传。**不要截短参考音频**——音频必须和 `ref_text` 逐字对应，截了会导致模型把剩下的参考文本也念出来（实测截到 10 秒配全文稿，输出多念了 8 秒参考内容）。
+- 输出 24kHz（voxcpm 是 48kHz）。
+- Qwen3-TTS 开源系列（2026-01）还有 CustomVoice（内置音色 + 情感指令）和 VoiceDesign（文字造音色）两个变体，以及 0.6B 小模型（8bit 约 1.9 GB，实测 RTF 1.0–1.7，也准确）；目前工具链只接了 1.7B Base 克隆。
 
 ### voxcpm（VoxCPM2，8-bit）
 
@@ -45,7 +54,8 @@
 | 场景 | 选择 |
 |---|---|
 | 中文口播、克隆、要均衡质量 | `voxcpm` |
+| 中文克隆追求更自然、且手头有逐字稿 | `qwen` |
 | 想用文字描述音色 | `voxcpm --instruct` |
 | 多语言配音、快速出样、先用内置音色试听 | `zonos` |
 
-机器内存 32 GB 时一次只跑一个模型；`voxcpm` 加载后占用约 3–4 GB，`zonos` 约 1–2 GB。
+机器内存 32 GB 时一次只跑一个模型；`voxcpm` 加载后占用约 3–4 GB，`qwen` 约 3 GB，`zonos` 约 1–2 GB。
