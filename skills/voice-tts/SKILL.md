@@ -107,12 +107,12 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 
 | 模型 | 体积 | 语种 | 什么时候用 |
 |---|---|---|---|
-| `moss` | 10.3 GB | 31 | 中文口播、长文稿，停顿和拼音纠音稳；偶有错字 |
-| `voxcpm` | 3.2 GB | 30 | 均衡之选，支持 `--instruct` 描述音色；回听最准 |
+| `voxcpm` | 3.2 GB | 30 | 均衡之选（推荐），克隆效果最好，支持 `--instruct` 描述音色；回听最准 |
+| `moss` | 10.3 GB | 31 | 原定位中文口播，但 4-bit 实测听感含糊、语速慢，暂不推荐 |
 | `zonos` | 1.3 GB | 43 | 最快最轻，多语言、内置音色试听 |
 | `moss-nano` | 0.37 GB | 20 | 磁盘很紧、只做草稿；只支持克隆，质量较弱 |
 
-用户没说选哪个时：中文口播用 `moss`（克隆或默认都行），多语言或想快速出样用 `zonos`，要描述音色用 `voxcpm`。细节见 `references/models.md`。
+用户没说选哪个时：中文口播和克隆默认用 `voxcpm`；多语言或想快速出样用 `zonos`；要描述音色也用 `voxcpm --instruct`。细节见 `references/models.md`。
 
 ## 参数速查
 
