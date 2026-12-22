@@ -1,6 +1,6 @@
 ---
 name: voice-tts
-description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 20–43 种语言，并可用 Whisper 回听校验有没有念错、把音频或视频识别成带时间轴的字幕（SRT/VTT）。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对、生成字幕、字幕文件、SRT、VTT、时间轴、视频字幕、语音转文字、转写、听写时使用。
+description: 在本机用开源模型把文字转成语音（TTS），也支持用一段参考音频克隆音色。可以只给文字直接生成口播（默认音色、内置音色，或用文字描述音色和风格），也可以给参考音频做声音克隆；支持中文、英文、日文、韩文等 30–43 种语言，并可用 Whisper 回听校验有没有念错、把音频或视频识别成带时间轴的字幕（SRT/VTT）。用户提到文字转语音、文本生成语音、TTS、配音、口播、朗读、念稿、生成音频、做音频、克隆声音、复刻音色、换音色、多语言配音、本地语音合成、检查语音有没有念对、生成字幕、字幕文件、SRT、VTT、时间轴、视频字幕、语音转文字、转写、听写时使用。
 agent_created: true
 ---
 
@@ -25,7 +25,7 @@ agent_created: true
    bun scripts/voice.ts setup
    ```
 
-4. **装模型**：不需要单独安装。首次用某个模型 `gen` 时自动下载权重（0.37–10.3 GB），开始前告诉用户大概多大、需要等待；下载完成后可再跑 `status` 确认已就绪。
+4. **装模型**：不需要单独安装。首次用某个模型 `gen` 时自动下载权重（1.3–3.2 GB），开始前告诉用户大概多大、需要等待；下载完成后可再跑 `status` 确认已就绪。
 
 文件都在哪：
 
@@ -56,26 +56,25 @@ bun scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎
 # voxcpm 用文字描述音色或风格
 bun scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声，语速稍慢" --text "大家好，欢迎收听今天的口播。"
 
-# 长文稿从文件读入，moss 可指定语言，--out 指定输出文件
-bun scripts/voice.ts gen --model moss --text-file script.txt --lang Chinese --out ~/voice_tools/out/episode.wav
+# 长文稿从文件读入，--out 指定输出文件
+bun scripts/voice.ts gen --model voxcpm --text-file script.txt --out ~/voice_tools/out/episode.wav
 ```
 
 ## 用法二：克隆音色（给参考音频）
 
-加 `--ref <音频>` 即可，参考音频 10–30 秒干净人声；`moss-nano` 只支持克隆，必须给 `--ref`：
+加 `--ref <音频>` 即可，参考音频 10–30 秒干净人声：
 
 ```bash
-bun scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
+bun scripts/voice.ts gen --model voxcpm --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
 bun scripts/voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav
 bun scripts/voice.ts gen --model zonos --text "这是我的口播稿。" --ref ~/voice-sample.wav
-bun scripts/voice.ts gen --model moss-nano --text "这是我的口播稿。" --ref ~/voice-sample.wav
 ```
 
 用户在声音库里管理过自己的声音（用 `features/voice-studio` 录制或上传，见其 README）时，可以按名称直接调用，不用记文件路径：
 
 ```bash
 bun scripts/voice.ts samples                                   # 列出已有声音样本
-bun scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+bun scripts/voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
 ```
 
 ## 回听校验
@@ -107,21 +106,19 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 
 | 模型 | 体积 | 语种 | 什么时候用 |
 |---|---|---|---|
-| `voxcpm` | 3.2 GB | 30 | 均衡之选（推荐），克隆效果最好，支持 `--instruct` 描述音色；回听最准 |
-| `moss` | 10.3 GB | 31 | 原定位中文口播，但 4-bit 实测听感含糊、语速慢，暂不推荐 |
+| `voxcpm` | 3.2 GB | 30 | 主力（推荐）：中文口播和克隆默认用它，支持 `--instruct` 描述音色；回听最准 |
 | `zonos` | 1.3 GB | 43 | 最快最轻，多语言、内置音色试听 |
-| `moss-nano` | 0.37 GB | 20 | 磁盘很紧、只做草稿；只支持克隆，质量较弱 |
 
 用户没说选哪个时：中文口播和克隆默认用 `voxcpm`；多语言或想快速出样用 `zonos`；要描述音色也用 `voxcpm --instruct`。细节见 `references/models.md`。
 
 ## 参数速查
 
-- `--model`：必填，`moss` / `voxcpm` / `zonos` / `moss-nano`。
+- `--model`：必填，`voxcpm` / `zonos`。
 - `--text` 与 `--text-file`：二选一，UTF-8 文本。
 - `--out`：输出 wav，省略时写到 `$VOICE_HOME/out/voice-<时间>.wav`（`VOICE_HOME` 默认 `~/voice_tools`）。
 - `--ref`：参考音频（克隆用）；`--sample <名称>`：用声音库里的样本克隆，与 `--ref` 二选一。
 - `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
-- `--lang`：MOSS 的语言，默认 `Chinese`；`--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
+- `--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
 - `--chunk-chars`：超过该字数按句切分再拼接，默认 120，0 为不切。
 - `--json`：输出 JSON（`gen` 含 `out`、`durationSec`、`rtf`、`chunks` 等）。
 - 退出码：0 成功，1 执行失败，2 参数错误。
@@ -130,9 +127,9 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 
 - 执行 `setup`、首次下载模型权重、删除 `$VOICE_HOME/models/` 或 `$VOICE_HOME/samples/` 下任何目录/样本前先向用户说明并征得同意。
 - 要录制或管理用户自己的声音，引导用户运行 `bun scripts/voice.ts studio --open` 打开本地界面（默认 http://127.0.0.1:47831；`--port` 可换端口，详见 `features/voice-studio/README.md`）。
-- 一次只跑一个模型；内存不足时按 `moss` → `voxcpm` → `zonos` → `moss-nano` 换小模型。
+- 一次只跑一个模型；内存不足时从 `voxcpm` 换到更小的 `zonos`。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
-- 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词或对 `moss` 用拼音混写重生成。
+- 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词重生成。
 - 生成字幕后提醒用户核对同音字和句尾多词；专有名词听错时加 `--prompt` 重跑，不要静默交付未核对的长字幕。
 - 克隆只用本人或已获授权的音色；对外发布提醒用户标注 AI 合成。
 - 下载报 SSL / ConnectError / LocalEntryNotFound 时，先重试一次，仍失败则 `export HF_ENDPOINT=https://hf-mirror.com` 后再试。

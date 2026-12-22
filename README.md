@@ -47,7 +47,7 @@ AgentToolbox/
 |---|---|---|---|---|
 | `env-check` | skill | 可用 | 检查本机开发环境（Git、Node.js、Bun、Python、网络等），给出修复命令 | `skills/env-check/SKILL.md` |
 | `shelf` | 功能 | 可用 | 技能收藏：查看、搜索、添加、标推荐，安装收藏的技能 | `features/shelf/README.md` |
-| `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：MOSS-TTS 4-bit、VoxCPM2、ZONOS3-Mini、MOSS-TTS-Nano），含回听校验与音频/视频转带时间轴字幕（SRT/VTT） | `skills/voice-tts/SKILL.md` |
+| `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：VoxCPM2、ZONOS3-Mini），含回听校验与音频/视频转带时间轴字幕（SRT/VTT） | `skills/voice-tts/SKILL.md` |
 | `voice-studio` | 功能 | 可用 | 本地声音管理界面：浏览器录音、上传、试听、命名、删除，用选中的声音生成试听 | `features/voice-studio/README.md` |
 
 ## 怎么用
@@ -79,9 +79,9 @@ bun skills/voice-tts/scripts/voice.ts models                                    
 bun skills/voice-tts/scripts/voice.ts voices                                     # ZONOS3 内置音色
 bun skills/voice-tts/scripts/voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
 bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --instruct "温柔知性的女声" --text "大家好。"
-bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
 bun skills/voice-tts/scripts/voice.ts samples                                    # 列出声音库里的样本
-bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text-file script.txt --ref ~/voice-sample.wav --out ~/voice_tools/out/episode.wav
 bun skills/voice-tts/scripts/voice.ts verify --audio ~/voice_tools/out/episode.wav --lang zh     # Whisper 回听校验
 bun skills/voice-tts/scripts/voice.ts subtitle --audio ~/voice_tools/out/episode.wav --lang zh   # 生成带时间轴的 srt 字幕
 bun skills/voice-tts/scripts/voice.ts subtitle --audio video.mp4 --format srt,vtt --out ~/voice_tools/out/video

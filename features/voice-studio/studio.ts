@@ -27,7 +27,7 @@ const DEFAULT_PORT = 47831;
 const MAX_BODY_BYTES = 200 * 1024 * 1024;
 const MAX_UPLOAD_SECONDS = 90;
 const MAX_TEXT_CHARS = 2000;
-const PREVIEW_MODELS = ["moss", "voxcpm", "zonos", "moss-nano"];
+const PREVIEW_MODELS = ["voxcpm", "zonos"];
 
 const USAGE = `用法：bun studio.ts [--port <端口>]
 

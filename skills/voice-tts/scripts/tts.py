@@ -43,16 +43,6 @@ def build_kwargs(model_id: str, args):
             kw["ref_audio"] = args.ref
         if args.max_tokens:
             kw["max_tokens"] = args.max_tokens
-    elif "nano" in m and "moss" in m:
-        kw["ref_audio"] = args.ref
-        if args.max_tokens:
-            kw["max_tokens"] = args.max_tokens
-    elif "moss" in m:
-        kw["language"] = args.lang or "Chinese"
-        if args.ref:
-            kw["ref_audio"] = args.ref
-        if args.max_tokens:
-            kw["max_tokens"] = args.max_tokens
     elif "voxcpm" in m:
         if args.ref:
             kw["ref_audio"] = args.ref
@@ -80,7 +70,6 @@ def main():
     ap.add_argument("--ref", help="参考音频路径（克隆用）")
     ap.add_argument("--ref-text", help="参考音频文字（当前模型未使用，保留）")
     ap.add_argument("--voice", help="内置音色名（仅 zonos）")
-    ap.add_argument("--lang", default="Chinese", help="语言（MOSS 使用，默认 Chinese）")
     ap.add_argument("--instruct", help="风格或音色描述（仅 voxcpm）")
     ap.add_argument("--timesteps", type=int, help="扩散步数（仅 voxcpm，默认 10）")
     ap.add_argument("--max-tokens", type=int)

@@ -23,7 +23,7 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 - **上传已有音频**：点「上传已有音频」选择文件，或把 wav / m4a / mp3 拖到录音卡片里。
 - **自动检查**：保存时统一转成 48kHz 单声道 wav，并给出时长、平均音量、峰值；偏短（<10 秒）、偏长（>30 秒）、音量过小/过大、可能削波会显示提示（提示不影响保存）。
 - **我的声音**：列出所有样本，可播放、重命名、改备注、删除（会连同音频文件一起删）。
-- **用声音生成试听**：选声音、模型（`moss` / `voxcpm` / `zonos` / `moss-nano`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。
+- **用声音生成试听**：选声音、模型（`voxcpm` / `zonos`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。
 
 ## 存储位置
 
@@ -78,7 +78,7 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 bun skills/voice-tts/scripts/voice.ts samples
 
 # 直接按名称用某个声音克隆
-bun skills/voice-tts/scripts/voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
 
 # 用文件路径也可以
 bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text "大家好。" --ref ~/voice_tools/samples/<id>.wav

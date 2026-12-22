@@ -27,22 +27,13 @@ const ASR_MODEL = "mlx-community/whisper-large-v3-turbo-asr-fp16";
 
 const MODELS = [
   {
-    alias: "moss",
-    id: "theoracleguy/MOSS-TTS-Local-Transformer-v1.5-4bit",
-    size: "10.3 GB",
-    sampleRate: "48kHz",
-    languages: 31,
-    requiresRef: false,
-    desc: "中文口播主力：长文本旁白、标点停顿、拼音与时长控制（4-bit 量化）",
-  },
-  {
     alias: "voxcpm",
     id: "mlx-community/VoxCPM2-8bit",
     size: "3.2 GB",
     sampleRate: "48kHz",
     languages: 30,
     requiresRef: false,
-    desc: "均衡之选：克隆、文字描述音色（--instruct）、风格指令",
+    desc: "主力模型：克隆、文字描述音色（--instruct）、风格指令",
   },
   {
     alias: "zonos",
@@ -53,21 +44,10 @@ const MODELS = [
     requiresRef: false,
     desc: "最快最轻，多语言好；内置 27 个音色（中文 meilin / haoran），用 --voice 选择",
   },
-  {
-    alias: "moss-nano",
-    id: "mlx-community/MOSS-TTS-Nano-100M",
-    size: "0.37 GB",
-    sampleRate: "48kHz",
-    languages: 20,
-    requiresRef: true,
-    desc: "体积最小，只支持克隆（必须给 --ref），质量稍弱",
-  },
 ];
 
 const CACHE_REPOS = [
   ...MODELS.map((m) => m.id),
-  "OpenMOSS-Team/MOSS-Audio-Tokenizer-v2",
-  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano",
   ASR_MODEL,
 ];
 
@@ -85,14 +65,13 @@ const USAGE = `用法：bun voice.ts <命令> [选项]
   studio                      启动本地声音管理界面（voice-studio，录制/管理样本）
 
 gen 选项：
-  --model <名称>              必填：moss | voxcpm | zonos | moss-nano
+  --model <名称>              必填：voxcpm | zonos
   --text <文字>               要合成的文字（与 --text-file 二选一）
   --text-file <文件>          从 UTF-8 文本文件读入（与 --text 二选一）
   --out <文件>                输出 wav；默认 <VOICE_HOME>/out/voice-<时间>.wav
-  --ref <音频>                参考音频，克隆音色用（moss-nano 必填）
+  --ref <音频>                参考音频，克隆音色用
   --sample <名称>             用声音样本克隆（voice-studio 管理的样本，与 --ref 二选一）
   --voice <名称>              内置音色，仅 zonos
-  --lang <语言>               MOSS 的语言，默认 Chinese
   --instruct <描述>           音色或风格描述，仅 voxcpm
   --timesteps <数字>          扩散步数，仅 voxcpm，默认 10
   --chunk-chars <数字>        超过该字数按句切分后拼接，默认 120，0 为不切
@@ -121,9 +100,8 @@ studio 选项：
   bun voice.ts status
   bun voice.ts gen --model zonos --voice meilin --text "大家好，欢迎收听今天的口播。"
   bun voice.ts gen --model voxcpm --text "这是我的口播稿。" --ref ~/voice-sample.wav --out ~/out.wav
-  bun voice.ts gen --model moss --text-file script.txt --ref ~/voice-sample.wav --out ~/out.wav
   bun voice.ts samples
-  bun voice.ts gen --model moss --text-file script.txt --sample 口播-日常
+  bun voice.ts gen --model voxcpm --text-file script.txt --sample 口播-日常
   bun voice.ts verify --audio ~/out.wav --lang zh
   bun voice.ts subtitle --audio episode.wav --lang zh
   bun voice.ts subtitle --audio video.mp4 --format srt,vtt --out video
@@ -381,9 +359,6 @@ function cmdGen(flags: Record<string, string | boolean>) {
   if (refFlag && sampleFlag) throw new UsageError("--ref 与 --sample 只能给一个");
   const ref = sampleFlag ? resolveSample(sampleFlag).file : refFlag;
   if (ref && !existsSync(ref)) throw new UsageError(`找不到参考音频：${ref}`);
-  if (model.requiresRef && !ref) {
-    throw new UsageError(`${model.alias} 只支持克隆模式，必须给 --ref <参考音频> 或 --sample <声音名称>`);
-  }
   const voice = str(flags, "voice");
   if (voice && model.alias !== "zonos") throw new UsageError("--voice 只对 zonos 有效");
   const instruct = str(flags, "instruct");
@@ -396,7 +371,6 @@ function cmdGen(flags: Record<string, string | boolean>) {
   const args = [ttsPy, "--model", model.id, "--text", content, "--out", out];
   if (ref) args.push("--ref", path.resolve(ref));
   if (voice) args.push("--voice", voice);
-  if (str(flags, "lang")) args.push("--lang", str(flags, "lang")!);
   if (instruct) args.push("--instruct", instruct);
   if (str(flags, "timesteps")) args.push("--timesteps", str(flags, "timesteps")!);
   if (str(flags, "chunk-chars")) args.push("--chunk-chars", str(flags, "chunk-chars")!);
