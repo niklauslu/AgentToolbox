@@ -21,8 +21,8 @@ bun skills/voice-tts/scripts/voice.ts studio --port 9000 --open
 
 - **录制新声音**：上方有提词器，内置 4 段不同场景的示例文稿（通用口播、日常分享、产品介绍、故事片段），可「换一段」或选「自定义…」自己输入文字；旁边按字数估算朗读时长（约每秒 4 字），偏短/偏长会提示。选择麦克风后点「开始录音」，有 3 秒准备倒计时再开始；录音时显示计时、电平条和时长进度条（10–30 秒推荐区为绿色，超过 30 秒变提示色），并实时提示「再读约几秒」「时长合适」「可以停止」；最长 60 秒自动停止。录完可回放、填写名称和备注后保存，或重录/放弃。
 - **上传已有音频**：点「上传已有音频」选择文件，或把 wav / m4a / mp3 拖到录音卡片里。
-- **自动检查**：保存时统一转成 48kHz 单声道 wav，并给出时长、平均音量、峰值；偏短（<10 秒）、偏长（>30 秒）、音量过小/过大、可能削波会显示提示（提示不影响保存）。
-- **我的声音**：列出所有样本，可播放、重命名、改备注、删除（会连同音频文件一起删）。
+- **自动检查**：保存时统一转成 48kHz 单声道 wav，并给出时长、平均音量、峰值；偏短（<10 秒）、偏长（>30 秒）、音量过小/过大、可能削波会显示提示（提示不影响保存）。保存时还会用 Whisper 自动转写参考音频的逐字稿存入 `text` 字段（qwen 克隆要用，转写失败不影响保存）。
+- **我的声音**：列出所有样本（含文稿），可播放、重命名、改备注/文稿、删除（会连同音频文件一起删）。
 - **用声音生成试听**：选声音、模型（`voxcpm` / `qwen` / `zonos`）、输入文字，生成后可直接播放；点「回听校验」用 Whisper 转写，检查有没有念错。`qwen` 克隆需要参考音频的逐字稿，保存样本时会自动用 Whisper 转写并存入 `text` 字段，可在「重命名 / 改备注 / 文稿」里修改。
 
 ## 存储位置
@@ -94,11 +94,11 @@ bun skills/voice-tts/scripts/voice.ts gen --model voxcpm --text "大家好。" -
 |---|---|
 | `GET /api/status` | 环境与模型状态（即 `voice.ts status --json`） |
 | `GET /api/samples` | 样本列表，附 `fileExists` |
-| `POST /api/samples` | 上传音频：请求体为音频二进制，`Content-Type` 为 `audio/webm`、`audio/wav`、`audio/mp4` 等；`X-Sample-Name`、`X-Sample-Note` 为 URL 编码的请求头 |
-| `PATCH /api/samples/<id>` | 修改 `name` / `note`，JSON 请求体 |
+| `POST /api/samples` | 上传音频：请求体为音频二进制，`Content-Type` 为 `audio/webm`、`audio/wav`、`audio/mp4` 等；`X-Sample-Name`、`X-Sample-Note` 为 URL 编码的请求头；保存时自动转写逐字稿存入 `text` |
+| `PATCH /api/samples/<id>` | 修改 `name` / `note` / `text`（逐字稿，最多 500 字），JSON 请求体 |
 | `DELETE /api/samples/<id>` | 删除样本及音频文件 |
 | `GET /api/samples/<id>/audio` | 播放样本 wav，支持 Range |
-| `POST /api/preview` | 生成试听：`{ sampleId, model, text, instruct? }` |
+| `POST /api/preview` | 生成试听：`{ sampleId, model, text, instruct? }`；`model` 为 `voxcpm` / `qwen` / `zonos`，`qwen` 要求样本已有 `text` 逐字稿，缺失返回 400 |
 | `POST /api/verify` | 回听校验：`{ file }`（`out/` 下的 wav 文件名） |
 | `GET /api/outputs/<file>` | 播放 `out/` 下的试听 wav |
 
