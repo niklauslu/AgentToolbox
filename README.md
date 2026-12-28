@@ -30,15 +30,18 @@ AgentToolbox/
     │   ├── SKILL.md
     │   ├── scripts/check.sh
     │   └── references/fixes.md
-    └── voice-tts/
-        ├── SKILL.md
-        ├── scripts/voice.ts   环境、模型管理与合成入口
-        ├── scripts/tts.py     推理脚本（在虚拟环境里运行）
-        ├── scripts/subtitle.py 语音识别与字幕生成
-        └── references/
-            ├── models.md      模型对比与实测
-            ├── voice-sample.md 录音、文稿与排错
-            └── subtitles.md   字幕选项、切分规则与校对
+    ├── voice-tts/
+    │   ├── SKILL.md
+    │   ├── scripts/voice.ts   环境、模型管理与合成入口
+    │   ├── scripts/tts.py     推理脚本（在虚拟环境里运行）
+    │   ├── scripts/subtitle.py 语音识别与字幕生成
+    │   └── references/
+    │       ├── models.md      模型对比与实测
+    │       ├── voice-sample.md 录音、文稿与排错
+    │       └── subtitles.md   字幕选项、切分规则与校对
+    └── screen-recording/
+        ├── SKILL.md           看、录、操作屏幕的完整流程与踩坑
+        └── scripts/record.sh  ffmpeg 录制指定显示器（带光标）
 ```
 
 ## 内容一览
@@ -48,6 +51,7 @@ AgentToolbox/
 | `env-check` | skill | 可用 | 检查本机开发环境（Git、Node.js、Bun、Python、网络等），给出修复命令 | `skills/env-check/SKILL.md` |
 | `shelf` | 功能 | 可用 | 技能收藏：查看、搜索、添加、标推荐，安装收藏的技能 | `features/shelf/README.md` |
 | `voice-tts` | skill | 可用 | 本地文本转语音与声音克隆（Apple Silicon MLX：VoxCPM2、Qwen3-TTS、ZONOS3-Mini），含回听校验与音频/视频转带时间轴字幕（SRT/VTT） | `skills/voice-tts/SKILL.md` |
+| `screen-recording` | skill | 可用 | macOS 多屏的看（截指定屏）、录（ffmpeg 带光标录屏）、操作（ZCode Computer Use 语义级操控应用），含两类授权引导与实测踩坑 | `skills/screen-recording/SKILL.md` |
 | `voice-studio` | 功能 | 可用 | 本地声音管理界面：浏览器录音、上传、试听、命名、删除，用选中的声音生成试听 | `features/voice-studio/README.md` |
 
 ## 怎么用
