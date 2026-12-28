@@ -24,7 +24,7 @@ open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenReco
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 ```
 
-**辅助功能列表里没有「ZCode Computer Use」时**（它没申请过就不会出现）：让用户点「+」，按 ⌘+Shift+G 粘贴 `/Users/lucong/.zcode/computer-use/`，选中 `ZCode Computer Use.app` 添加并打开开关。
+**辅助功能列表里没有「ZCode Computer Use」时**（它没申请过就不会出现）：让用户点「+」，按 ⌘+Shift+G 粘贴 `~/.zcode/computer-use/`，选中 `ZCode Computer Use.app` 添加并打开开关。
 
 ## 1. 摸清屏幕
 

@@ -58,7 +58,7 @@ AgentToolbox/
 
 ### skill：让 Agent 使用
 
-方式一，Agent 直接读仓库里的 `SKILL.md`。在对话里把仓库路径告诉 Agent（默认位置 `~/Library/Mobile Documents/com~apple~CloudDocs/AgentToolbox`），Agent 读对应 skill 后按说明运行脚本。适合本机使用，改动立即生效。
+方式一，Agent 直接读仓库里的 `SKILL.md`。在对话里把仓库路径告诉 Agent（默认位置 `~/CODE/github.com/niklauslu/AgentToolbox`），Agent 读对应 skill 后按说明运行脚本。适合本机使用，改动立即生效。
 
 方式二，推送到 GitHub 之后，按单个 skill 安装到 Agent 的技能目录：
 
@@ -166,7 +166,10 @@ bun skills/voice-tts/scripts/voice.ts studio --open   # 等价入口：从 voice
 - `voice-tts`：需要 Apple Silicon（M 系列）Mac、`uv`、`ffmpeg`；所有文件放在 `~/voice_tools`（可用环境变量 `VOICE_HOME` 覆盖）：`.venv` 虚拟环境、`models` 模型权重、`out` 默认输出、`samples` 声音样本与 `samples.json` 清单。
 - `voice-studio`：用 Bun 运行，需要 `ffmpeg`（含 `ffprobe`）；只监听 `127.0.0.1`，生成试听时调用 `voice-tts` 的虚拟环境。
 
+## 与容易工具箱的关系
+
+本仓库是**仓库形态**的 Agent 技能与脚本（skills.sh 可整包安装：`npx skills add niklauslu/AgentToolbox`）；「容易工具箱」（easy-creation-hub 的 `apps/toolbox`）是**本机 Web 服务**，管理本机技能目录、从 skills.sh 登记与安装集合。技能收藏的正本能力在容易工具箱，本仓库的 `features/shelf` 是它的轻量过渡实现。
+
 ## 规划
 
-- 开源：后续开源到 GitHub；开源后本仓库地址作为唯一入口，原 easy-creation-hub 里的工具箱废弃说明直接链接到这里。
 - 更多内容按需增加，各自独立目录，互不影响。
