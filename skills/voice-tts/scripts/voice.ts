@@ -82,7 +82,9 @@ gen 选项：
   --voice <名称>              内置音色，仅 zonos
   --instruct <描述>           音色或风格描述，仅 voxcpm
   --timesteps <数字>          扩散步数，仅 voxcpm，默认 10
-  --chunk-chars <数字>        超过该字数按句切分后拼接，默认 120，0 为不切
+  --chunk-chars <数字>        超过该字数按句切分后拼接（voxcpm 默认 60，其他默认 120；0 为不切）
+  --no-gate                   关闭合成单块声学门禁与自动重抽
+  --max-retries <数字>        门禁未通过时的最大尝试次数，默认 4
   --json                      输出 JSON
 
 verify 选项：
@@ -123,7 +125,7 @@ class UsageError extends Error {}
 function parseArgs(argv: string[]) {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
-  const booleans = new Set(["json", "help", "open"]);
+  const booleans = new Set(["json", "help", "open", "no-gate"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) {
@@ -396,6 +398,8 @@ function cmdGen(flags: Record<string, string | boolean>) {
   if (instruct) args.push("--instruct", instruct);
   if (str(flags, "timesteps")) args.push("--timesteps", str(flags, "timesteps")!);
   if (str(flags, "chunk-chars")) args.push("--chunk-chars", str(flags, "chunk-chars")!);
+  if (flags["no-gate"]) args.push("--no-gate");
+  if (str(flags, "max-retries")) args.push("--max-retries", str(flags, "max-retries")!);
   if (flags.json) args.push("--json");
 
   mkdirSync(modelsDir, { recursive: true });

@@ -16,9 +16,12 @@ import { fileURLToPath } from "node:url";
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = process.env.AGENT_TOOLBOX_HOME || path.resolve(scriptDir, "..", "..");
 const voiceTs = path.join(repoRoot, "skills", "voice-tts", "scripts", "voice.ts");
+const audioQcPy = path.join(repoRoot, "skills", "voice-tts", "scripts", "audio_qc.py");
 
 const voiceHome = process.env.VOICE_HOME || path.join(os.homedir(), "voice_tools");
+const venvPython = path.join(voiceHome, ".venv", "bin", "python");
 const samplesDir = path.join(voiceHome, "samples");
+const rawSamplesDir = path.join(samplesDir, "_raw");
 const samplesFile = path.join(voiceHome, "samples.json");
 const outDir = path.join(voiceHome, "out");
 const indexFile = path.join(scriptDir, "index.html");
@@ -44,6 +47,7 @@ type Sample = {
   id: string;
   name: string;
   file: string;
+  rawFile?: string;
   note: string;
   text?: string;
   createdAt: string;
@@ -52,6 +56,8 @@ type Sample = {
   channels: number;
   meanVolumeDb: number | null;
   maxVolumeDb: number | null;
+  snrDb?: number | null;
+  hum55Pct?: number | null;
   warnings: string[];
 };
 
@@ -176,7 +182,7 @@ function assertNameFree(store: Store, name: string, exceptId?: string) {
 }
 
 function convertToWav(input: string, inputExt: string, outWav: string) {
-  mkdirSync(samplesDir, { recursive: true });
+  mkdirSync(path.dirname(outWav), { recursive: true });
   const r = runSync("ffmpeg", [
     "-y",
     "-hide_banner",
@@ -197,6 +203,50 @@ function convertToWav(input: string, inputExt: string, outWav: string) {
     const msg = (r.stderr || "").trim().split("\n").slice(-2).join(" ") || `输入格式 ${inputExt} 无法识别`;
     throw new HttpError(400, `音频转码失败：${msg}`);
   }
+}
+
+// 清理参考音：优先调 audio_qc.py（去头尾空白/孤立杂音脉冲 + 85Hz 高通 + 峰值归一化 -3 dBFS + 频谱体检），无 venv 时退化为 ffmpeg
+function cleanReferenceWav(rawWav: string, cleanWav: string): { warnings: string[]; snrDb: number | null; hum55Pct: number | null; cutLeadSec: number; cutTrailSec: number } {
+  mkdirSync(path.dirname(cleanWav), { recursive: true });
+  if (existsSync(venvPython) && existsSync(audioQcPy)) {
+    const r = runSync(venvPython, [audioQcPy, "clean", "--in", rawWav, "--out", cleanWav, "--hp", "85", "--peak-db", "-3.0"]);
+    if (r.status === 0) {
+      const parsed = parseJsonOutput(r.stdout);
+      if (parsed && parsed.metrics) {
+        return {
+          warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [],
+          snrDb: typeof parsed.metrics.snrDb === "number" ? parsed.metrics.snrDb : null,
+          hum55Pct: typeof parsed.rawHum55Pct === "number" ? parsed.rawHum55Pct : null,
+          cutLeadSec: Number(parsed.cutLeadSec ?? 0),
+          cutTrailSec: Number(parsed.cutTrailSec ?? 0),
+        };
+      }
+    }
+  }
+  // 无 venv 兜底：85Hz 高通 + 去头尾静音 + 轻微淡入
+  const r = runSync("ffmpeg", [
+    "-y",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-i",
+    rawWav,
+    "-af",
+    "highpass=f=85:poles=2,silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.12,areverse,silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.20,areverse",
+    "-ar",
+    "48000",
+    "-ac",
+    "1",
+    "-c:a",
+    "pcm_s16le",
+    cleanWav,
+  ]);
+  if (r.status !== 0 || !existsSync(cleanWav) || statSync(cleanWav).size <= 100) {
+    // 实在失败则退回原始转码文件，不阻断保存
+    writeFileSync(cleanWav, readFileSync(rawWav));
+    return { warnings: ["未能自动裁去头尾静音和高通滤波，已保留原始音频"], snrDb: null, hum55Pct: null, cutLeadSec: 0, cutTrailSec: 0 };
+  }
+  return { warnings: [], snrDb: null, hum55Pct: null, cutLeadSec: 0, cutTrailSec: 0 };
 }
 
 function probeAudio(wav: string): { durationSec: number; sampleRate: number; channels: number; meanVolumeDb: number | null; maxVolumeDb: number | null } {
@@ -364,19 +414,29 @@ async function createSample(req: http.IncomingMessage): Promise<{ sample: Sample
 
   const id = newId();
   const tmpIn = path.join(os.tmpdir(), `voice-studio-${id}${ext}`);
+  const rawWav = path.join(rawSamplesDir, `${id}.wav`);
   const outWav = path.join(samplesDir, `${id}.wav`);
   try {
     writeFileSync(tmpIn, body);
-    convertToWav(tmpIn, ext, outWav);
+    // 先把原始录音转为 48kHz 单声道备份到 samples/_raw/，方便无损回退
+    convertToWav(tmpIn, ext, rawWav);
+    const rawProbed = probeAudio(rawWav);
+    if (!rawProbed.durationSec || rawProbed.durationSec <= 0) throw new HttpError(400, "音频时长读不出来，可能文件已损坏");
+    if (rawProbed.durationSec > MAX_UPLOAD_SECONDS) throw new HttpError(400, `音频 ${rawProbed.durationSec.toFixed(0)} 秒，太长了，请截取 10–30 秒再上传`);
+
+    // 清理参考音（去头尾空白/孤立杂音脉冲 + 85Hz 高通 + 峰值归一化 -3 dBFS + 频谱检测）
+    const cleaned = cleanReferenceWav(rawWav, outWav);
     const probed = probeAudio(outWav);
-    if (!probed.durationSec || probed.durationSec <= 0) throw new HttpError(400, "音频时长读不出来，可能文件已损坏");
-    if (probed.durationSec > MAX_UPLOAD_SECONDS) throw new HttpError(400, `音频 ${probed.durationSec.toFixed(0)} 秒，太长了，请截取 10–30 秒再上传`);
-    const warnings = qualityWarnings(probed);
+    if (!probed.durationSec || probed.durationSec <= 0) throw new HttpError(400, "清理后音频为空，请确认录音里有清晰人声");
+
+    const warnings = [...qualityWarnings(probed), ...cleaned.warnings];
+    // 先清理再转写，确保逐字稿（qwen 克隆用）与最终样本音频严格对应
     const text = await transcribeSample(outWav);
     const sample: Sample = {
       id,
       name,
       file: `samples/${id}.wav`,
+      rawFile: `samples/_raw/${id}.wav`,
       note,
       text,
       createdAt: new Date().toISOString(),
@@ -385,6 +445,8 @@ async function createSample(req: http.IncomingMessage): Promise<{ sample: Sample
       channels: probed.channels,
       meanVolumeDb: probed.meanVolumeDb,
       maxVolumeDb: probed.maxVolumeDb,
+      snrDb: cleaned.snrDb,
+      hum55Pct: cleaned.hum55Pct,
       warnings,
     };
     mutateStore((store) => {
@@ -393,11 +455,13 @@ async function createSample(req: http.IncomingMessage): Promise<{ sample: Sample
     });
     return { sample, warnings };
   } catch (e) {
-    if (existsSync(outWav)) {
-      try {
-        unlinkSync(outWav);
-      } catch {
-        // 忽略
+    for (const p of [outWav, rawWav]) {
+      if (existsSync(p)) {
+        try {
+          unlinkSync(p);
+        } catch {
+          // 忽略
+        }
       }
     }
     throw e;
@@ -529,11 +593,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse) {
       return store.samples.splice(idx, 1)[0];
     });
     const file = path.join(voiceHome, removed.file);
-    if (existsSync(file)) {
-      try {
-        unlinkSync(file);
-      } catch {
-        // 文件删不掉时清单已移除，记录即可
+    for (const target of [file, removed.rawFile ? path.join(voiceHome, removed.rawFile) : ""]) {
+      if (target && existsSync(target)) {
+        try {
+          unlinkSync(target);
+        } catch {
+          // 文件删不掉时清单已移除，记录即可
+        }
       }
     }
     sendJson(res, 200, { ok: true, removed });

@@ -124,8 +124,10 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 - `--ref-text`：参考音频的逐字稿，仅 `qwen`；用 `--sample` 时自动取样本文稿。
 - `--voice`：内置音色，仅 `zonos`；`--instruct`：音色或风格描述，仅 `voxcpm`。
 - `--timesteps`：扩散步数，仅 `voxcpm`，默认 10。
-- `--chunk-chars`：超过该字数按句切分再拼接，默认 120，0 为不切。
-- `--json`：输出 JSON（`gen` 含 `out`、`durationSec`、`rtf`、`chunks` 等）。
+- `--chunk-chars`：超过该字数按句切分再拼接（`voxcpm` 默认 **`60`**，其他默认 `120`；0 为不切；单句超长时按 `，：、` 二次切分）。
+- `--no-gate`：关闭合成单块声学门禁与自动重抽（默认开启：`85 Hz` 高通 + 检查削波、信噪比、55 Hz 轰鸣、880 Hz 窄带电子音、高频嘶噪与音量漂移，不达标自动重抽）。
+- `--max-retries`：门禁未通过时的最大尝试次数，默认 `4`。
+- `--json`：输出 JSON（`gen` 含 `out`、`durationSec`、`rtf`、`chunks`、`retries`、`warnings` 等）。
 - 退出码：0 成功，1 执行失败，2 参数错误。
 
 ## 规则
@@ -134,7 +136,7 @@ bun scripts/voice.ts subtitle --audio video.mp4 --prompt "品牌名、产品名"
 - 要录制或管理用户自己的声音，引导用户运行 `bun scripts/voice.ts studio --open` 打开本地界面（默认 http://127.0.0.1:47831；`--port` 可换端口，详见 `features/voice-studio/README.md`）。
 - 一次只跑一个模型；内存不足时从 `voxcpm` 换到更小的 `zonos`。
 - 长文稿默认分段生成；要各段音色一致，给参考音频或 `zonos --voice`、`voxcpm --instruct`。
-- 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听，读错的字换同义词重生成。
+- 生成后向用户报告输出文件路径、时长和 RTF；中文长稿建议 `verify` 回听。**注意 Whisper 分辨不了同字多音字**（如「长/重/得/数/弹」读错仍会转写成原字），高风险句需人耳听审；若 `verify` 发现句首/句尾多出幻觉虚字、吞字或读错词，换同义说法（或只改 TTS 文本用单音同音字）重生成。
 - 生成字幕后提醒用户核对同音字和句尾多词；专有名词听错时加 `--prompt` 重跑，不要静默交付未核对的长字幕。
 - 克隆只用本人或已获授权的音色；对外发布提醒用户标注 AI 合成。
 - 下载报 SSL / ConnectError / LocalEntryNotFound 时，先重试一次，仍失败则 `export HF_ENDPOINT=https://hf-mirror.com` 后再试。
